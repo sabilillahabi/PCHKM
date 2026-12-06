@@ -68,6 +68,9 @@ def configure_cycles(
         scene.cycles.diffuse_bounces = 0
         scene.cycles.glossy_bounces = 0
         scene.cycles.transmission_bounces = 0
+        scene.cycles.caustics_reflective = False
+        scene.cycles.caustics_refractive = False
+        scene.cycles.use_adaptive_sampling = False
     else:
         scene.cycles.max_bounces = 3
         scene.cycles.diffuse_bounces = 1
@@ -86,6 +89,8 @@ def configure_cycles(
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
+    if fast_cpu_mode:
+        scene.render.image_settings.compression = 0
 
     # Guard against Blender apt builds compiled without OpenImageDenoiser (Lesson #2).
     scene.cycles.use_denoising = False
@@ -116,46 +121,61 @@ def setup_world_and_lights(scene: bpy.types.Scene, lights_cfg: dict[str, Any]) -
     out = nt.nodes.new("ShaderNodeOutputWorld")
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
 
-    # 1. Warm pale misty amber horizon backlight (signature illumination from ref_graveyard_couple.jpg).
+    # 1. Warm pale misty amber horizon backlight (optional; skip if energy <= 0 to avoid wasted occluded rays).
     hl = lights_cfg.get("horizon_backlight", {})
-    l_data = bpy.data.lights.new("HorizonBacklight", type="AREA")
-    l_data.shape = "RECTANGLE"
-    l_data.size = float(hl.get("size_x", 11.0))
-    l_data.size_y = float(hl.get("size_y", 4.5))
-    l_data.color = hex_to_linear_rgb(hl.get("color", "#DFD3B0"))
-    l_data.energy = float(hl.get("energy", 420.0))
-    l_obj = bpy.data.objects.new("HorizonBacklight", l_data)
-    scene.collection.objects.link(l_obj)
-    pos = hl.get("pos", [0.0, 11.8, 2.9])
-    l_obj.location = (float(pos[0]), float(pos[1]), float(pos[2]))
-    l_obj.rotation_euler = (math.radians(-82.0), 0.0, 0.0)
-    l_obj.visible_camera = False
+    hl_energy = float(hl.get("energy", 420.0))
+    if hl_energy > 0.0:
+        l_data = bpy.data.lights.new("HorizonBacklight", type="AREA")
+        l_data.shape = "RECTANGLE"
+        l_data.size = float(hl.get("size_x", 11.0))
+        l_data.size_y = float(hl.get("size_y", 4.5))
+        l_data.color = hex_to_linear_rgb(hl.get("color", "#DFD3B0"))
+        l_data.energy = hl_energy
+        hl_sh = bool(hl.get("use_shadow", True))
+        l_data.use_shadow = hl_sh
+        l_data.cycles.cast_shadow = hl_sh
+        l_obj = bpy.data.objects.new("HorizonBacklight", l_data)
+        scene.collection.objects.link(l_obj)
+        pos = hl.get("pos", [0.0, 11.8, 2.9])
+        l_obj.location = (float(pos[0]), float(pos[1]), float(pos[2]))
+        l_obj.rotation_euler = (math.radians(-82.0), 0.0, 0.0)
+        l_obj.visible_camera = False
 
     # 2. Cool nocturnal moonlight key/rim angled slightly from upper-front-left to carve paper shadows.
     ml = lights_cfg.get("moon_rim", {})
-    m_data = bpy.data.lights.new("MoonKeyRim", type="SUN")
-    m_data.color = hex_to_linear_rgb(ml.get("color", "#92AAB8"))
-    m_data.energy = float(ml.get("energy", 0.95))
-    m_data.angle = math.radians(float(ml.get("angle_deg", 12.0)))
-    m_obj = bpy.data.objects.new("MoonKeyRim", m_data)
-    scene.collection.objects.link(m_obj)
-    rot = ml.get("rot_deg", [52.0, 14.0, -28.0])
-    m_obj.rotation_euler = tuple(math.radians(float(v)) for v in rot)
+    ml_energy = float(ml.get("energy", 0.95))
+    if ml_energy > 0.0:
+        m_data = bpy.data.lights.new("MoonKeyRim", type="SUN")
+        m_data.color = hex_to_linear_rgb(ml.get("color", "#92AAB8"))
+        m_data.energy = ml_energy
+        m_data.angle = math.radians(float(ml.get("angle_deg", 12.0)))
+        ml_sh = bool(ml.get("use_shadow", True))
+        m_data.use_shadow = ml_sh
+        m_data.cycles.cast_shadow = ml_sh
+        m_obj = bpy.data.objects.new("MoonKeyRim", m_data)
+        scene.collection.objects.link(m_obj)
+        rot = ml.get("rot_deg", [52.0, 14.0, -28.0])
+        m_obj.rotation_euler = tuple(math.radians(float(v)) for v in rot)
 
     # 3. Soft front-top nocturnal fill so matte painted details on Z3/Z4 remain legible without flat glare.
     fl = lights_cfg.get("stage_fill", {})
-    f_data = bpy.data.lights.new("StageSoftFill", type="AREA")
-    f_data.shape = "RECTANGLE"
-    f_data.size = float(fl.get("size_x", 8.0))
-    f_data.size_y = float(fl.get("size_y", 4.0))
-    f_data.color = hex_to_linear_rgb(fl.get("color", "#7E94A0"))
-    f_data.energy = float(fl.get("energy", 115.0))
-    f_obj = bpy.data.objects.new("StageSoftFill", f_data)
-    scene.collection.objects.link(f_obj)
-    fpos = fl.get("pos", [-1.6, -2.6, 3.6])
-    f_obj.location = (float(fpos[0]), float(fpos[1]), float(fpos[2]))
-    f_obj.rotation_euler = (math.radians(58.0), 0.0, math.radians(-16.0))
-    f_obj.visible_camera = False
+    fl_energy = float(fl.get("energy", 115.0))
+    if fl_energy > 0.0:
+        f_data = bpy.data.lights.new("StageSoftFill", type="AREA")
+        f_data.shape = "RECTANGLE"
+        f_data.size = float(fl.get("size_x", 8.0))
+        f_data.size_y = float(fl.get("size_y", 4.0))
+        f_data.color = hex_to_linear_rgb(fl.get("color", "#7E94A0"))
+        f_data.energy = fl_energy
+        fl_sh = bool(fl.get("use_shadow", True))
+        f_data.use_shadow = fl_sh
+        f_data.cycles.cast_shadow = fl_sh
+        f_obj = bpy.data.objects.new("StageSoftFill", f_data)
+        scene.collection.objects.link(f_obj)
+        fpos = fl.get("pos", [-1.6, -2.6, 3.6])
+        f_obj.location = (float(fpos[0]), float(fpos[1]), float(fpos[2]))
+        f_obj.rotation_euler = (math.radians(58.0), 0.0, math.radians(-16.0))
+        f_obj.visible_camera = False
 
 
 def load_image_cached(path: str) -> bpy.types.Image:
@@ -317,7 +337,7 @@ def create_textured_card_plane(
             scene.collection.objects.link(bobj)
             bobj.data.materials.append(bmat)
             bobj.parent = obj
-            bobj.visible_shadow = bool(cast_shadow)
+            bobj.visible_shadow = False
 
     return obj
 
@@ -509,6 +529,8 @@ def build_stage_from_config(
 
     # Cutout Z layers (Z0..Z5)
     for lcfg in stage_cfg.get("layers", []):
+        if lcfg.get("visible", True) is False:
+            continue
         lid = lcfg["id"]
         mat = build_cutout_material(
             f"{lid}_Mat",
@@ -538,24 +560,70 @@ def build_stage_from_config(
             obj.rotation_euler[2] = math.radians(float(lcfg["rot_z_deg"]))
         if lcfg.get("flip_x"):
             obj.scale[0] = -1.0
+        if lcfg.get("is_sky_backdrop") or float(lcfg.get("emission_strength", 0.0)) > 0.25:
+            # Camera-only emission so huge sky/bulb cards never inject Monte Carlo mesh-light fireflies.
+            obj.visible_diffuse = False
+            obj.visible_glossy = False
 
-        # Optional 12 FPS ("on twos") gentle wind sway around stem pivot.
+        # Optional parented practical light (e.g., swinging tungsten bulb or glowing phone screen).
+        al = lcfg.get("attached_light")
+        if al and float(al.get("energy", 0.0)) > 0.0:
+            ltype = str(al.get("type", "POINT")).upper()
+            al_data = bpy.data.lights.new(f"{lid}_Light", type=ltype)
+            al_data.color = hex_to_linear_rgb(al.get("color", "#F5C76B"))
+            al_data.energy = float(al.get("energy", 80.0))
+            al_sh = bool(al.get("use_shadow", True))
+            al_data.use_shadow = al_sh
+            al_data.cycles.cast_shadow = al_sh
+            if ltype == "AREA":
+                al_data.shape = "DISK"
+                al_data.size = float(al.get("size", 0.65))
+            else:
+                al_data.shadow_soft_size = float(al.get("shadow_soft_size", 0.25))
+            if ltype == "SPOT":
+                al_data.spot_size = math.radians(float(al.get("spot_size_deg", 65.0)))
+                al_data.spot_blend = float(al.get("spot_blend", 0.5))
+            al_obj = bpy.data.objects.new(f"{lid}_Light", al_data)
+            scene.collection.objects.link(al_obj)
+            al_obj.parent = obj
+            loff = al.get("offset", [0.0, -0.06, -0.5])
+            al_obj.location = (float(loff[0]), float(loff[1]), float(loff[2]))
+            if "rot_deg" in al:
+                al_obj.rotation_euler = tuple(math.radians(float(v)) for v in al["rot_deg"])
+            al_obj.visible_camera = False
+
+        # Optional 12 FPS ("on twos") gentle wind sway or timed pendulum bursts around stem/cord pivot.
         sway = lcfg.get("wind_sway")
         if sway:
-            amp = math.radians(float(sway.get("amplitude_deg", 2.0)))
+            amp_deg = float(sway.get("amplitude_deg", 2.0))
             period = float(sway.get("period_sec", 3.6))
             phase = float(sway.get("phase_rad", 0.0))
+            bursts = sway.get("bursts") or []
             fps = float(scene.render.fps)
-            for f in range(0, total_frames, rig_step):
-                t = f / fps
-                # Organic double-harmonic wind gust (never sterile uniform sine).
-                angle = amp * (0.72 * math.sin(2.0 * math.pi * t / period + phase) + 0.28 * math.sin(2.0 * math.pi * t / (period * 0.47) + phase * 1.7))
-                obj.rotation_euler[1] = angle
-                obj.keyframe_insert(data_path="rotation_euler", index=1, frame=f)
-            if obj.animation_data and obj.animation_data.action:
-                for fc in obj.animation_data.action.fcurves:
-                    for kp in fc.keyframe_points:
-                        kp.interpolation = "CONSTANT"
+            if abs(amp_deg) > 1e-4 or bursts:
+                amp = math.radians(amp_deg)
+                for f in range(0, total_frames, rig_step):
+                    t = f / fps
+                    if bursts:
+                        angle = 0.0
+                        for b_start, b_end, b_amp in bursts:
+                            bs, be, ba = float(b_start), float(b_end), math.radians(float(b_amp))
+                            if bs <= t <= be and be > bs:
+                                u = (t - bs) / (be - bs)
+                                env = math.sin(math.pi * u)
+                                angle += ba * env * math.sin(2.0 * math.pi * (t - bs) / max(0.3, period))
+                    else:
+                        # Organic double-harmonic wind gust (never sterile uniform sine).
+                        angle = amp * (
+                            0.72 * math.sin(2.0 * math.pi * t / period + phase)
+                            + 0.28 * math.sin(2.0 * math.pi * t / (period * 0.47) + phase * 1.7)
+                        )
+                    obj.rotation_euler[1] = angle
+                    obj.keyframe_insert(data_path="rotation_euler", index=1, frame=f)
+                if obj.animation_data and obj.animation_data.action:
+                    for fc in obj.animation_data.action.fcurves:
+                        for kp in fc.keyframe_points:
+                            kp.interpolation = "CONSTANT"
 
         created[lid] = obj
 

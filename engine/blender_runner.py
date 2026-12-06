@@ -83,10 +83,13 @@ def main() -> None:
         scene.cycles.samples = samples
         frame_start = int(job.get("render_start", 0))
         frame_end = int(job.get("render_end", total_frames - 1))
-        for f in range(frame_start, frame_end + 1):
+        stride = max(1, int(job.get("frame_stride", 1)))
+        out_idx = 0
+        for f in range(frame_start, frame_end + 1, stride):
             scene.frame_set(f)
-            scene.render.filepath = os.path.join(anim_out, f"f_{f:04d}.png")
+            scene.render.filepath = os.path.join(anim_out, f"f_{out_idx:04d}.png")
             bpy.ops.render.render(write_still=True)
+            out_idx += 1
 
     # Overview render always runs LAST and cleans up every helper object automatically.
     ov = job.get("overview")

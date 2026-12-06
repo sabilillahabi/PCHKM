@@ -42,10 +42,10 @@ Tujuan: menyatukan pondasi audio teruji dari `horror-pipeline` dengan gate cerit
 
 ---
 
-## Fase 3: Capstone Pilot One-Shot Short (Kopi Pahit di Pos Ronda, Berjalan)
+## Fase 3: Capstone Pilot One-Shot Short (Kopi Pahit di Pos Ronda, Selesai, Menunggu ACC Akhir Bil)
 Tujuan: memproduksi 1 episode One-Shot Short vertikal 9:16 lengkap (2:30-2:50, <= 2:55) siap tayang.
 
 - [x] Naskah one-shot 295 kata (`stories/kopi-pahit-pos-ronda/`) lolos `story_check.py` (`APPROVE`) + `youtube_check.py` (SEO `100/100`, Hook `100/100`) + Adversarial Review 4 Lensa -> ACC Bil.
-- [x] Gemini 3.8 Flash TTS live (`Varo` + `Iapetus`, 14/14 beat) + repace (`122.7 wpm`, `tts.locked: true`, durasi `149.90s` / `2:30`) + `sound.yaml` (12 SFX + 2 silent beat 1.5s & 1.2s) + `mix_shorts.wav` (`-14.2 LUFS`, `-1.7 dBTP`, 0-3s audio gate `PASS`) + `captions_shorts.srt` (0 `<tags>` bocor).
+- [x] Gemini 3.8 Flash TTS live (`Varo` + `Iapetus`, 14/14 beat) + repace (`122.7 wpm`, `tts.locked: true`, durasi `149.90s` / `2:30`) + `sound.yaml` (12 SFX + 2 silent beat 1.5s & 1.2s) + `mix_shorts.wav` (`-14.2 LUFS`, `-1.7 dBTP`, 0-3s audio gate `PASS`) + `captions_shorts.srt` (44 cue 2-baris bersih, 0 `<tags>` bocor).
 - [x] Tahap 1 3D Blocking 14 shot (`blocking.yaml` + `rig_anim.yaml`, sinkron audio & lulus overscan 16:9 `0` pelanggaran).
-- [ ] Tahap 2 Modular Assets Pos Ronda & Pak Darmo (5 gambar dari Google Flow) -> Tahap 3 Render 24 FPS Hybrid 14 shot + `mux` + `pchkm.py review` PASS + Mute Contact Sheet -> ACC akhir Bil.
+- [x] Tahap 2 Modular Assets Pos Ronda & Pak Darmo (5 gambar 2K Google Flow dari Bil -> anti-halo slicing, dekomposisi sarung Pak Darmo `decompose_sarung_character`, panoramic Z2 sawah, bohlam ayun + lampu praktis AREA, kentongan 3x, HP keranda, gelas kopi/kantil, jejak tanah merah) -> Tahap 3 Render 14/14 shot Cycles (`12 FPS` on-twos -> strict CFR `24/1`) + `mux` `1080x1920` (`3.598` frame, `149.92s`, `-14.2 LUFS`, `-1.9 dBTP`, ASS PlayRes presisi + watermark) + Thumbnail 16:9 (`GELASNYA MASIH PANAS`) & Cover 9:16 + `pchkm.py review` `PASS` + inspeksi visual Mute Contact Sheet -> siap ACC akhir Bil.

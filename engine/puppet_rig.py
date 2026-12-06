@@ -272,7 +272,7 @@ def build_puppet_rig(
     flash_hand = anchors.get("flashlight_hand", "left")
     flash_part_name = "arm_lower_L" if flash_hand == "left" else "arm_lower_R"
 
-    # Build in topological order (parents before children).
+    # Build in topological order (parents before children; supports both trousers and sarung rigs).
     order = [
         "pelvis",
         "thigh_L", "calf_L", "foot_L",

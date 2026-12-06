@@ -79,28 +79,34 @@ def _fmt_srt_time(sec: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def _wrap_caption(text: str, max_chars: int = 38) -> str:
+def _chunk_caption_words(text: str, max_line_chars: int = 28, max_lines: int = 2) -> list[str]:
+    """Split a long spoken sentence into concise 1-2 line caption cues for Shorts readability."""
     words = text.split()
+    if not words:
+        return []
     lines: list[str] = []
     cur = ""
     for w in words:
         cand = f"{cur} {w}".strip()
-        if len(cand) <= max_chars or not cur:
+        if len(cand) <= max_line_chars or not cur:
             cur = cand
         else:
             lines.append(cur)
             cur = w
     if cur:
         lines.append(cur)
-    return "\n".join(lines[:2]) if len(lines) <= 2 else "\n".join(lines)
+    cues: list[str] = []
+    for i in range(0, len(lines), max_lines):
+        cues.append("\n".join(lines[i : i + max_lines]))
+    return cues
 
 
 def write_srt(
     segments: list[TimedSegment],
     out_path: pathlib.Path,
-    max_chars_per_line: int = 38,
+    max_chars_per_line: int = 30,
 ) -> pathlib.Path:
-    """Export clean SRT captions with all Gemini <tags> stripped and em dashes normalized."""
+    """Export clean, well-paced SRT captions with all Gemini <tags> stripped and em dashes normalized."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     blocks: list[str] = []
     idx = 1
@@ -108,29 +114,89 @@ def write_srt(
         txt = strip_inline_tags(seg.clean_text).replace("\u2014", ", ").strip()
         if not txt:
             continue
-        blocks.append(
-            f"{idx}\n"
-            f"{_fmt_srt_time(seg.start_sec)} --> {_fmt_srt_time(seg.speech_end_sec)}\n"
-            f"{_wrap_caption(txt, max_chars=max_chars_per_line)}\n"
-        )
-        idx += 1
+        cues = _chunk_caption_words(txt, max_line_chars=max_chars_per_line, max_lines=2)
+        total_w = sum(max(1, len(c.split())) for c in cues)
+        span = max(0.2, seg.speech_end_sec - seg.start_sec)
+        cur_t = seg.start_sec
+        for ci, cue in enumerate(cues):
+            frac = max(1, len(cue.split())) / total_w
+            end_t = seg.speech_end_sec if ci == len(cues) - 1 else min(seg.speech_end_sec, cur_t + span * frac)
+            blocks.append(
+                f"{idx}\n"
+                f"{_fmt_srt_time(cur_t)} --> {_fmt_srt_time(end_t)}\n"
+                f"{cue}\n"
+            )
+            cur_t = end_t
+            idx += 1
     out_path.write_text("\n".join(blocks), encoding="utf-8")
     return out_path
 
 
-def subtitle_burn_filter(srt_path: pathlib.Path, aspect: str = "16x9") -> str:
-    """Return FFmpeg subtitles filter with symmetric vertical margins (150/150)."""
-    escaped = str(srt_path).replace("\\", "/").replace(":", "\\:")
+def _fmt_ass_time(srt_ts: str) -> str:
+    """Convert HH:MM:SS,mmm into ASS H:MM:SS.cc format."""
+    hms, ms = srt_ts.strip().replace(".", ",").split(",")
+    h, m, s = [int(x) for x in hms.split(":")]
+    cs = int(round(int(ms) / 10.0))
+    if cs >= 100:
+        cs = 99
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def srt_to_ass(srt_path: pathlib.Path, out_ass: pathlib.Path, aspect: str = "9x16") -> pathlib.Path:
+    """Convert SRT to ASS with explicit PlayResX/PlayResY so font size and margins are pixel-exact."""
+    if aspect == "9x16":
+        px, py, fsize, ml, mr, mv, outline = 1080, 1920, 44, 150, 150, 260, 3.2
+    else:
+        px, py, fsize, ml, mr, mv, outline = 1920, 1080, 46, 90, 90, 68, 3.0
+
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        f"PlayResX: {px}\n"
+        f"PlayResY: {py}\n"
+        "ScaledBorderAndShadow: yes\n"
+        "WrapStyle: 2\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Default,DejaVu Sans,{fsize},&H00E4ECF0,&H000000FF,&H000C1014,&H78000000,"
+        f"1,0,0,0,100,100,0,0,1,{outline:.1f},1.8,2,{ml},{mr},{mv},1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+
+    events: list[str] = []
+    raw_blocks = srt_path.read_text(encoding="utf-8").strip().split("\n\n")
+    for blk in raw_blocks:
+        lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
+        if len(lines) < 3 or "-->" not in lines[1]:
+            continue
+        t0, t1 = [p.strip() for p in lines[1].split("-->")]
+        text_ass = "\\N".join(lines[2:])
+        events.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{text_ass}")
+
+    out_ass.parent.mkdir(parents=True, exist_ok=True)
+    out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return out_ass
+
+
+def subtitle_burn_filter(sub_path: pathlib.Path, aspect: str = "16x9") -> str:
+    """Return FFmpeg subtitle filter (pixel-exact ASS when .ass, safe fallback for .srt)."""
+    escaped = str(sub_path).replace("\\", "/").replace(":", "\\:")
+    if sub_path.suffix.lower() == ".ass":
+        return f"ass='{escaped}'"
+    # Safe PlayRes=288 calibrated fallback if someone passes raw .srt directly.
     if aspect == "9x16":
         style = (
-            "FontName=DejaVu Sans,FontSize=15,PrimaryColour=&H00D6E2E8,"
-            "OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,"
-            "Outline=1.8,Shadow=1.0,Alignment=2,MarginL=150,MarginR=150,MarginV=240"
+            "FontName=DejaVu Sans,FontSize=8,PrimaryColour=&H00E4ECF0,"
+            "OutlineColour=&H000C1014,BorderStyle=1,Outline=0.6,Shadow=0.4,"
+            "Alignment=2,MarginL=22,MarginR=22,MarginV=38"
         )
     else:
         style = (
-            "FontName=DejaVu Sans,FontSize=19,PrimaryColour=&H00D6E2E8,"
-            "OutlineColour=&H00000000,BackColour=&H64000000,BorderStyle=1,"
-            "Outline=1.8,Shadow=1.0,Alignment=2,MarginL=80,MarginR=80,MarginV=48"
+            "FontName=DejaVu Sans,FontSize=14,PrimaryColour=&H00E4ECF0,"
+            "OutlineColour=&H000C1014,BorderStyle=1,Outline=1.0,Shadow=0.6,"
+            "Alignment=2,MarginL=24,MarginR=24,MarginV=20"
         )
     return f"subtitles='{escaped}':force_style='{style}'"

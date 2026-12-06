@@ -85,14 +85,22 @@ def compute_shot_hash(payload: dict[str, Any]) -> str:
     return h.hexdigest()[:16]
 
 
-def encode_cfr_mp4(frames_dir: pathlib.Path, out_mp4: pathlib.Path, fps: int = 24, crf: int = 19) -> dict[str, Any]:
+def encode_cfr_mp4(
+    frames_dir: pathlib.Path,
+    out_mp4: pathlib.Path,
+    fps: int = 24,
+    crf: int = 19,
+    src_fps: float | None = None,
+) -> dict[str, Any]:
     """Encode PNG sequence to strict CFR 24.000 fps H.264 High yuv420p (GOP 48) and verify via ffprobe."""
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    in_fps = float(src_fps) if src_fps is not None else float(fps)
     cmd = [
         "ffmpeg",
         "-y",
-        "-framerate", str(fps),
+        "-framerate", f"{in_fps:g}",
         "-i", str(frames_dir / "f_%04d.png"),
+        "-vf", "hqdn3d=2.8:2.2:5.0:4.0",
         "-r", str(fps),
         "-vsync", "cfr",
         "-c:v", "libx264",
@@ -137,6 +145,7 @@ def build_job_payload(
     stills_only: bool = False,
     overview_out: pathlib.Path | None = None,
     fast_cpu_mode: bool = False,
+    frame_stride: int = 1,
 ) -> tuple[dict[str, Any], pathlib.Path]:
     """Compile YAML configs in episode_dir into an absolute-path JSON job payload."""
     blocking = yaml.safe_load((episode_dir / "blocking.yaml").read_text(encoding="utf-8"))
@@ -161,8 +170,18 @@ def build_job_payload(
     cam_key = "landscape_16x9" if aspect == "16x9" else "portrait_9x16"
     cam_cfg = shot["cameras"][cam_key]
 
+    lights_merged: dict[str, Any] = {}
+    for k, v in (scene_cfg.get("lights") or {}).items():
+        lights_merged[k] = dict(v) if isinstance(v, dict) else v
+    for k, v in (shot.get("lights_override") or {}).items():
+        if isinstance(v, dict) and isinstance(lights_merged.get(k), dict):
+            lights_merged[k].update(v)
+        else:
+            lights_merged[k] = v
+
+    layer_overrides = shot.get("layer_overrides") or {}
     stage_payload: dict[str, Any] = {
-        "lights": scene_cfg.get("lights", {}),
+        "lights": lights_merged,
         "fog_planes": scene_cfg.get("fog_planes", []),
         "layers": [],
     }
@@ -172,6 +191,17 @@ def build_job_payload(
         stage_payload["ground"] = g
     for lyr in scene_cfg.get("layers", []):
         lc = dict(lyr)
+        ov = layer_overrides.get(lc["id"])
+        if isinstance(ov, dict):
+            for ok, oval in ov.items():
+                if isinstance(oval, dict) and isinstance(lc.get(ok), dict):
+                    merged_sub = dict(lc[ok])
+                    merged_sub.update(oval)
+                    lc[ok] = merged_sub
+                else:
+                    lc[ok] = oval
+        if lc.get("visible", True) is False:
+            continue
         lc["asset"] = _resolve_asset(episode_dir, lc["asset"])
         stage_payload["layers"].append(lc)
 
@@ -183,6 +213,7 @@ def build_job_payload(
         cc["anchors_path"] = _resolve_asset(story_dir, ch["anchors"])
         chars_payload.append(cc)
 
+    stride = max(1, int(frame_stride))
     payload: dict[str, Any] = {
         "shot_id": shot_id,
         "aspect": aspect,
@@ -190,6 +221,7 @@ def build_job_payload(
         "total_frames": total_frames,
         "rig_step": max(1, fps // rig_fps),
         "cam_step": max(1, fps // cam_fps),
+        "frame_stride": stride,
         "samples": samples,
         "res_x": res_x,
         "res_y": res_y,
@@ -236,6 +268,7 @@ def render_shot(
     overview_out: pathlib.Path | None = None,
     force: bool = False,
     fast_cpu_mode: bool = False,
+    frame_stride: int = 1,
 ) -> dict[str, Any]:
     """Render a shot via Blender (with SHA-256 shot cache for MP4 animations)."""
     payload, out_dir = build_job_payload(
@@ -247,6 +280,7 @@ def render_shot(
         stills_only=stills_only,
         overview_out=overview_out,
         fast_cpu_mode=fast_cpu_mode,
+        frame_stride=frame_stride,
     )
 
     from engine.camera_rig import validate_camera_overscan
@@ -293,7 +327,9 @@ def render_shot(
             result["overview"] = str(overview_out)
 
         if not stills_only:
-            probe_info = encode_cfr_mp4(frames_dir, cached_mp4, fps=int(payload["fps"]))
+            stride = max(1, int(payload.get("frame_stride", 1)))
+            src_fps = float(payload["fps"]) / float(stride)
+            probe_info = encode_cfr_mp4(frames_dir, cached_mp4, fps=int(payload["fps"]), src_fps=src_fps)
             shutil.copy2(cached_mp4, final_mp4)
             probe_info["path"] = str(final_mp4)
             result["video"] = probe_info
@@ -312,6 +348,7 @@ def main() -> None:
     parser.add_argument("--overview", type=pathlib.Path, default=None)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--fast-cpu", action="store_true", help="Direct-light 1-bounce CPU preview optimization")
+    parser.add_argument("--stride", type=int, default=1, help="Render every Nth frame (2 = 12 FPS on-twos encoded to CFR 24)")
     args = parser.parse_args()
 
     res = render_shot(
@@ -324,6 +361,7 @@ def main() -> None:
         overview_out=args.overview.resolve() if args.overview else None,
         force=args.force,
         fast_cpu_mode=args.fast_cpu,
+        frame_stride=args.stride,
     )
     print(json.dumps(res, indent=2))
 

@@ -57,23 +57,31 @@ def build_thumbnail_16x9(
 
     draw = ImageDraw.Draw(im)
     words = hook_text.strip().upper().split()
-    if len(words) <= 2:
-        lines = words
-    else:
-        mid = (len(words) + 1) // 2
-        lines = [" ".join(words[:mid]), " ".join(words[mid:])]
+    # Keep each line safely within left/right dark vignette (~430px) so center focal prop is never occluded.
+    font_big = _load_font(78 if len(words) <= 3 else 68)
+    lines: list[str] = []
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip()
+        bw = draw.textbbox((0, 0), cand, font=font_big)[2]
+        if bw <= 430 or not cur:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
 
-    font_big = _load_font(86 if len(lines) <= 2 else 74)
     font_small = _load_font(22)
-
-    tx = 58 if side == "left" else 740
-    ty = 210
+    tx = 54 if side == "left" else 760
+    line_step = 90 if len(words) <= 3 else 80
+    ty = max(140, (620 - len(lines) * line_step) // 2)
     for ln in lines:
-        draw.text((tx + 4, ty + 4), ln, font=font_big, fill=(0, 0, 0, 225))
-        draw.text((tx, ty), ln, font=font_big, fill=(236, 224, 192, 255))
-        ty += 98
+        draw.text((tx + 4, ty + 4), ln, font=font_big, fill=(0, 0, 0, 230))
+        draw.text((tx, ty), ln, font=font_big, fill=(238, 226, 194, 255))
+        ty += line_step
 
-    draw.text((tx + 2, 652), channel_tag, font=font_small, fill=(200, 186, 152, 200))
+    draw.text((tx + 2, 652), channel_tag, font=font_small, fill=(200, 186, 152, 210))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     im.convert("RGB").save(out_path, quality=92, optimize=True)
@@ -104,20 +112,14 @@ def build_part_cover_9x16(
 
     draw = ImageDraw.Draw(im)
     f_title = _load_font(54)
-    f_part = _load_font(34)
-    f_chan = _load_font(26)
+    f_part = _load_font(30)
 
-    label_top = f"{title.strip()}  |  {part_label.strip()}"
+    label_top = f"{channel_name.strip().upper()}  |  {part_label.strip().upper()}"
     bbox = draw.textbbox((0, 0), label_top, font=f_part)
     lw = bbox[2] - bbox[0]
     lx = (1080 - lw) // 2
-    draw.text((lx + 2, 132), label_top, font=f_part, fill=(0, 0, 0, 210))
-    draw.text((lx, 130), label_top, font=f_part, fill=(232, 224, 206, 240))
-
-    cbbox = draw.textbbox((0, 0), channel_name, font=f_chan)
-    cx = (1080 - (cbbox[2] - cbbox[0])) // 2
-    draw.text((cx + 2, 182), channel_name, font=f_chan, fill=(0, 0, 0, 190))
-    draw.text((cx, 180), channel_name, font=f_chan, fill=(212, 200, 174, 175))
+    draw.text((lx + 2, 134), label_top, font=f_part, fill=(0, 0, 0, 210))
+    draw.text((lx, 132), label_top, font=f_part, fill=(224, 214, 190, 230))
 
     # Keep title minimal and balanced near lower third safe zone.
     tbbox = draw.textbbox((0, 0), title.strip().upper(), font=f_title)

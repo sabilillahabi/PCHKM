@@ -705,6 +705,249 @@ def decompose_turnaround_character(
     return anchors
 
 
+def decompose_sarung_character(
+    turnaround_path: pathlib.Path,
+    out_parts_dir: pathlib.Path,
+    anchors_out_path: pathlib.Path,
+    char_name: str = "pak_darmo",
+    height_m: float = 1.68,
+    view_index: int = 0,
+    qa_dir: pathlib.Path | None = None,
+) -> dict[str, Any]:
+    """Decompose a Javanese sarung/jarik standing turnaround view (e.g. Pak Darmo facing 3/4 left).
+
+    Uses a unified articulated `pelvis` (full sarung fold) tucked cleanly beneath the batik shirt hem,
+    paired with separate left/right arms (both fully visible!) and separate feet/sandals beneath the sarung.
+    """
+    bgr = cv2.imread(str(turnaround_path), cv2.IMREAD_COLOR)
+    if bgr is None:
+        raise FileNotFoundError(f"Could not read turnaround image: {turnaround_path}")
+
+    bgra_full = remove_white_bg_antihalo(bgr, white_thresh=236, sat_thresh=30, erode_px=1, defringe_px=2)
+    fg = (bgra_full[:, :, 3] > 32).astype(np.uint8)
+    n_lbl, lbls, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
+    views = []
+    for i in range(1, n_lbl):
+        x, y, bw, bh, area = stats[i]
+        if area > 10000:
+            views.append((int(x), int(y), int(bw), int(bh), int(area), i))
+    views.sort(key=lambda v: v[0])
+    if view_index >= len(views):
+        raise ValueError(f"Requested view_index={view_index}, only found {len(views)} views")
+
+    vx, vy, vw, vh, _, comp_id = views[view_index]
+    # Isolate ONLY the chosen connected component so adjacent turnaround views never bleed in!
+    isolated = bgra_full.copy()
+    isolated[lbls != comp_id, 3] = 0
+    pad = 8
+    H_full, W_full = isolated.shape[:2]
+    x0, y0 = max(0, vx - pad), max(0, vy - pad)
+    x1, y1 = min(W_full, vx + vw + pad), min(H_full, vy + vh + pad)
+    fig = isolated[y0:y1, x0:x1].copy()
+    fh, fw = fig.shape[:2]
+
+    # Clear enclosed white gaps below head (between arms & torso/sarung)
+    hsv_fig = cv2.cvtColor(fig[:, :, :3], cv2.COLOR_BGR2HSV)
+    body_white = (hsv_fig[:, :, 2] >= 225) & (hsv_fig[:, :, 1] <= 26) & (fig[:, :, 3] > 0)
+    body_white[: int(0.18 * fh), :] = False
+    if np.any(body_white):
+        hk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        fig[cv2.dilate(body_white.astype(np.uint8), hk, iterations=1) > 0, 3] = 0
+
+    fg_mask = fig[:, :, 3] > 32
+    src_bgr = fig[:, :, :3].copy()
+
+    def px(nx: float, ny: float) -> tuple[float, float]:
+        return (nx * fw, ny * fh)
+
+    # Calibrated landmarks on Pak Darmo front 3/4 view (facing slightly LEFT).
+    J = {
+        "neck":       px(0.425, 0.165),
+        "shoulder_R": px(0.175, 0.230),
+        "elbow_R":    px(0.140, 0.365),
+        "wrist_R":    px(0.115, 0.505),
+        "shoulder_L": px(0.775, 0.230),
+        "elbow_L":    px(0.815, 0.375),
+        "wrist_L":    px(0.760, 0.505),
+        "waist":      px(0.475, 0.515),
+        "pelvis":     px(0.475, 0.555),
+        "ankle_R":    px(0.340, 0.892),
+        "ankle_L":    px(0.690, 0.900),
+    }
+
+    yy, xx = np.mgrid[0:fh, 0:fw]
+    # Screen-left arm (R, far side) and screen-right arm (L, near side) traced directly to Pak Darmo grid.
+    seam_R_x = np.interp(
+        yy[:, 0],
+        [0.16 * fh, 0.23 * fh, 0.33 * fh, 0.42 * fh, 0.52 * fh, 0.60 * fh],
+        [0.195 * fw, 0.182 * fw, 0.175 * fw, 0.165 * fw, 0.158 * fw, 0.168 * fw],
+    )
+    seam_L_x = np.interp(
+        yy[:, 0],
+        [0.16 * fh, 0.23 * fh, 0.33 * fh, 0.42 * fh, 0.49 * fh, 0.59 * fh],
+        [0.730 * fw, 0.745 * fw, 0.745 * fw, 0.768 * fw, 0.708 * fw, 0.675 * fw],
+    )
+
+    is_arm_R = (xx <= seam_R_x[:, None]) & (yy >= int(0.16 * fh)) & (yy <= int(0.60 * fh))
+    is_arm_L = (xx >= seam_L_x[:, None]) & (yy >= int(0.16 * fh)) & (yy <= int(0.60 * fh))
+    not_arms = (~is_arm_R) & (~is_arm_L)
+
+    mask_head = fg_mask & (yy <= int(0.195 * fh)) & (xx >= int(0.22 * fw)) & (xx <= int(0.62 * fw)) & (
+        ~((yy > int(0.145 * fh)) & ((xx < int(0.30 * fw)) | (xx > int(0.56 * fw))))
+    )
+    mask_torso = (
+        fg_mask
+        & (yy >= int(0.135 * fh))
+        & (yy <= int(0.535 * fh))
+        & (xx >= int(0.168 * fw))
+        & (xx <= int(0.760 * fw))
+        & (~((yy < int(0.175 * fh)) & (xx > int(0.32 * fw)) & (xx < int(0.53 * fw))))
+    )
+    mask_arm_upper_R = fg_mask & is_arm_R & (yy <= int(0.395 * fh))
+    mask_arm_lower_R = fg_mask & is_arm_R & (yy >= int(0.320 * fh))
+    mask_arm_upper_L = fg_mask & is_arm_L & (yy <= int(0.395 * fh))
+    mask_arm_lower_L = fg_mask & is_arm_L & (yy >= int(0.330 * fh))
+
+    # Full sarung body (`pelvis` slot) sits cleanly behind batik shirt hem and above sandals.
+    # Keep right hip area filled behind hanging left hand so swinging the arm never reveals a hole!
+    mask_pelvis = fg_mask & not_arms & (yy >= int(0.515 * fh)) & (yy <= int(0.888 * fh))
+    mask_foot_R = fg_mask & (xx <= int(0.50 * fw)) & (yy >= int(0.884 * fh))
+    mask_foot_L = fg_mask & (xx > int(0.50 * fw)) & (yy >= int(0.884 * fh))
+
+    def extract_part(mask: np.ndarray) -> np.ndarray:
+        part = np.zeros_like(fig)
+        part[mask] = fig[mask]
+        return part
+
+    parts_canvas: dict[str, np.ndarray] = {
+        "head_neutral": extract_part(mask_head),
+        "torso":        extract_part(mask_torso),
+        "pelvis":       extract_part(mask_pelvis),
+        "arm_upper_R":  extract_part(mask_arm_upper_R),
+        "arm_lower_R":  extract_part(mask_arm_lower_R),
+        "arm_upper_L":  extract_part(mask_arm_upper_L),
+        "arm_lower_L":  extract_part(mask_arm_lower_L),
+        "foot_R":       extract_part(mask_foot_R),
+        "foot_L":       extract_part(mask_foot_L),
+    }
+
+    # Fill subtle sarung hip behind hanging left hand so lifting left arm shows continuous cloth.
+    _paint_rounded_cap(parts_canvas["pelvis"], (fw * 0.72, fh * 0.565), fw * 0.11, fh * 0.055, mask_pelvis & (yy < int(0.65 * fh)), src_bgr, darken=0.88)
+
+    # Add rounded overlapping joint caps.
+    _paint_rounded_cap(parts_canvas["head_neutral"], (J["neck"][0], J["neck"][1] + 9), 18, 14, mask_head & (yy > int(0.13 * fh)), src_bgr, darken=0.92)
+    _paint_rounded_cap(parts_canvas["pelvis"], (J["waist"][0], J["waist"][1] + 12), fw * 0.26, 22, mask_pelvis & (yy < int(0.62 * fh)), src_bgr, darken=0.90)
+    _paint_rounded_cap(parts_canvas["arm_upper_R"], (J["shoulder_R"][0] + 6, J["shoulder_R"][1]), 18, 20, mask_arm_upper_R, src_bgr, darken=0.93)
+    _paint_rounded_cap(parts_canvas["arm_upper_L"], (J["shoulder_L"][0] - 6, J["shoulder_L"][1]), 18, 20, mask_arm_upper_L, src_bgr, darken=0.93)
+    _paint_rounded_cap(parts_canvas["arm_lower_R"], (J["elbow_R"][0] + 2, J["elbow_R"][1] - 4), 16, 22, mask_arm_lower_R & (yy < int(0.45 * fh)), src_bgr, darken=0.90)
+    _paint_rounded_cap(parts_canvas["arm_lower_L"], (J["elbow_L"][0], J["elbow_L"][1] - 4), 16, 22, mask_arm_lower_L & (yy < int(0.45 * fh)), src_bgr, darken=0.90)
+    _paint_rounded_cap(parts_canvas["foot_R"], (J["ankle_R"][0], J["ankle_R"][1] - 6), 13, 12, mask_foot_R, src_bgr, darken=0.88)
+    _paint_rounded_cap(parts_canvas["foot_L"], (J["ankle_L"][0], J["ankle_L"][1] - 6), 13, 12, mask_foot_L, src_bgr, darken=0.88)
+
+    for k_c in ["pelvis", "arm_lower_R", "arm_lower_L", "foot_R", "foot_L"]:
+        parts_canvas[k_c] = _drop_tiny_border_fragments(parts_canvas[k_c], min_rel_area=0.05)
+
+    ys_fig, _ = np.where(fg_mask)
+    fig_top_y, fig_bot_y = float(ys_fig.min()), float(ys_fig.max())
+    px_to_m = height_m / (fig_bot_y - fig_top_y)
+    origin_x = 0.5 * (J["ankle_R"][0] + J["ankle_L"][0])
+    origin_y = fig_bot_y
+
+    part_pivots = {
+        "pelvis":       J["pelvis"],
+        "torso":        J["waist"],
+        "head_neutral": J["neck"],
+        "arm_upper_R":  J["shoulder_R"],
+        "arm_lower_R":  J["elbow_R"],
+        "arm_upper_L":  J["shoulder_L"],
+        "arm_lower_L":  J["elbow_L"],
+        "foot_R":       J["ankle_R"],
+        "foot_L":       J["ankle_L"],
+    }
+    # Facing LEFT: L (screen-right) is near-side (-Y), R (screen-left) is far-side (+Y).
+    part_meta_spec: dict[str, tuple[str | None, float]] = {
+        "pelvis":       (None,          0.000),
+        "foot_R":       ("pelvis",     +0.008),
+        "foot_L":       ("pelvis",     +0.006),
+        "torso":        ("pelvis",     -0.014),
+        "head_neutral": ("torso",      +0.006),
+        "arm_upper_R":  ("torso",      +0.014),
+        "arm_lower_R":  ("arm_upper_R",+0.005),
+        "arm_upper_L":  ("torso",      -0.014),
+        "arm_lower_L":  ("arm_upper_L",+0.005),
+    }
+
+    out_parts_dir.mkdir(parents=True, exist_ok=True)
+    parts_anchors: dict[str, Any] = {}
+    for name, canvas in parts_canvas.items():
+        ys, xs = np.where(canvas[:, :, 3] > 8)
+        cx0 = max(0, int(xs.min()) - 4)
+        cy0 = max(0, int(ys.min()) - 4)
+        cx1 = min(fw, int(xs.max()) + 5)
+        cy1 = min(fh, int(ys.max()) + 5)
+        cropped = canvas[cy0:cy1, cx0:cx1]
+        out_png = out_parts_dir / f"{name}.png"
+        pw, ph = save_bgra_png(cropped, out_png, crop_tight=False)
+
+        piv_fx, piv_fy = part_pivots[name]
+        piv_lx, piv_ly = piv_fx - cx0, piv_fy - cy0
+        world_x = (piv_fx - origin_x) * px_to_m
+        world_z = (origin_y - piv_fy) * px_to_m
+        parent, depth_y = part_meta_spec[name]
+        parts_anchors[name] = {
+            "file": str(out_png),
+            "parent": parent,
+            "depth_y_offset_m": depth_y,
+            "size_px": [pw, ph],
+            "size_m": [round(pw * px_to_m, 5), round(ph * px_to_m, 5)],
+            "pivot_px": [round(piv_lx, 2), round(piv_ly, 2)],
+            "pivot_uv": [round(piv_lx / pw, 5), round(1.0 - (piv_ly / ph), 5)],
+            "rest_world_xz_m": [round(world_x, 5), round(world_z, 5)],
+        }
+
+    for name, info in parts_anchors.items():
+        parent = info["parent"]
+        wx, wz = info["rest_world_xz_m"]
+        if parent is None:
+            info["local_offset_xz_m"] = [wx, wz]
+        else:
+            px_w, pz_w = parts_anchors[parent]["rest_world_xz_m"]
+            info["local_offset_xz_m"] = [round(wx - px_w, 5), round(wz - pz_w, 5)]
+
+    anchors = {
+        "schema_version": 2,
+        "character": char_name,
+        "garment_type": "sarung",
+        "source_turnaround": str(turnaround_path),
+        "height_m": height_m,
+        "px_to_m": round(px_to_m, 6),
+        "flashlight_hand": "none",
+        "parts": parts_anchors,
+    }
+    anchors_out_path.parent.mkdir(parents=True, exist_ok=True)
+    anchors_out_path.write_text(json.dumps(anchors, indent=2), encoding="utf-8")
+
+    if qa_dir is not None:
+        qa_dir.mkdir(parents=True, exist_ok=True)
+        # Render sarung parts contact sheet on dark nocturnal backdrop.
+        items = [(pname, pathlib.Path(info["file"])) for pname, info in parts_anchors.items()]
+        cols, rows = 3, 3
+        cw, ch = 260, 260
+        sheet = Image.new("RGBA", (cols * cw, rows * ch), (20, 26, 30, 255))
+        sdraw = ImageDraw.Draw(sheet)
+        for idx, (label, path) in enumerate(items):
+            r_i, c_i = divmod(idx, cols)
+            ox, oy = c_i * cw, r_i * ch
+            sdraw.rectangle((ox + 2, oy + 2, ox + cw - 3, oy + ch - 3), outline=(55, 65, 70, 255))
+            im = Image.open(path).convert("RGBA")
+            im.thumbnail((cw - 24, ch - 44), Image.Resampling.LANCZOS)
+            sheet.alpha_composite(im, (ox + (cw - im.width) // 2, oy + 28 + (ch - 38 - im.height) // 2))
+            sdraw.text((ox + 10, oy + 8), label, fill=(224, 214, 184, 255))
+        sheet.convert("RGB").save(qa_dir / "qa_parts_contact.png")
+
+    return anchors
+
+
 def _render_qa_overlays(
     fig_bgra: np.ndarray,
     joints: dict[str, tuple[float, float]],

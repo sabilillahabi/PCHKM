@@ -28,6 +28,12 @@ Semua poin di bawah berasal dari kegagalan atau temuan nyata selama produksi Kem
     File `.html` preview di Antigravity dirender di iframe `about:blank` terisolasi, sehingga referensi relatif `./video.mp4` gagal diputar. Preview HTML interaktif wajib *self-contained* tunggal (inline canvas/media) dan diuji dengan Playwright `page.set_content(...)`.
 11. **Tepi panggung samping bisa terlihat di awal shot 16:9 sebelum kamera dolly masuk.**
     Temuan Bil pada Demo V2 (long-form 16:9): sebelum kamera zoom/dolly masuk (`start_pos`), bidang pandang horizontal lebar membuat ujung samping panggung diorama terbaca. **Solusi terkunci:** wajib *overscan* minimal `1.25x` lebar frustum kamera `16:9` di `start_pos` pada `Z0/Z1/Z2` + wing foliage/prop di kiri-kanan, dicek otomatis oleh `validate_camera_overscan()`.
+12. **Filter `subtitles` FFmpeg pada file `.srt` mentah tetap memakai `PlayResY=288` meski diberi `original_size`.**
+    Pada uji mux Pilot `kopi-pahit-pos-ronda`, `FontSize=42` dan `MarginV=240` di `.srt` mentah meledak 6,7x dan terdorong ke atas layar. **Solusi terkunci:** selalu konversi `.srt` ke `.ass` dengan header `PlayResX/PlayResY` eksak (`1080x1920` atau `1920x1080`) lewat `srt_to_ass()` dan pecah kalimat panjang menjadi cue 2 baris pendek.
+13. **Filter `alimiter` FFmpeg aktifkan auto makeup gain (`level=1`) secara bawaan.**
+    Tanpa `:level=disabled`, `alimiter` mengangkat hasil normalisasi `-14.0 LUFS` menjadi `-11.5 LUFS`. **Solusi terkunci:** selalu pasang `:level=disabled` pada `alimiter` di `pipeline/sound.py` dan `pipeline/encode.py`.
+14. **Cycles 4.0 mengabaikan `light.use_shadow` (pakai `light.cycles.cast_shadow`) dan memperlakukan langit emisif sebagai mesh light.**
+    Menaruh `is_sky_backdrop` tanpa `visible_diffuse = False` dan membiarkan `HorizonBacklight` terhalang `Z1/Z2` menyedot sampel direct-light dan menimbulkan bintik kuning di sample rendah. **Solusi terkunci:** setel `visible_diffuse = False` pada backdrop emisif, nonaktifkan shadow pada `CardBack`, dan sinkronkan `use_shadow` + `cycles.cast_shadow`.
 
 ---
 
