@@ -1,0 +1,79 @@
+# Tahap 1: 3D Blocking panggung Blender bpy (6 lapis kedalaman Z, nol Ken Burns).
+# Koordinat meter: +X kanan, +Y menjauh ke dalam panggung, +Z atas (Z=0.0 adalah permukaan tanah).
+
+episode: 1
+render_profile:
+  fps: 24
+  rig_fps: 12                  # On twos (ditahan 2 frame)
+  camera_fps: 24               # On ones (halus 24 fps)
+  transparent_max_bounces: 24  # Wajib >= 24 agar tumpukan layer kertas + kabut tidak jadi kotak hitam
+  use_persistent_data: true
+
+scenes:
+  graveyard_gate:
+    # Minimal 5-6 lapis kedalaman Z saling menumpuk, menutup 100% garis horizon lantai.
+    stage_layers:
+      - id: z0_sky_clouds
+        z_depth_y: 13.5
+        asset: assets/diorama/graveyard_z0_sky.png
+        cardstock_mm: 0
+        cast_shadow: false
+      - id: z1_horizon_trees
+        z_depth_y: 9.5
+        asset: assets/diorama/graveyard_z1_horizon.png
+        cardstock_mm: 3
+        hides_ground_seam: true
+      - id: z2_mid_back_graves
+        z_depth_y: 6.8
+        asset: assets/diorama/graveyard_z2_mid_back.png
+        cardstock_mm: 3
+      - id: z3_mid_main_gapura
+        z_depth_y: 4.2
+        asset: assets/diorama/graveyard_z3_gapura.png
+        cardstock_mm: 4
+      - id: z4_ground_and_shrubs
+        z_depth_y: 1.8
+        asset: assets/diorama/graveyard_z4_ground_shrubs.png
+        cardstock_mm: 3
+        ground_plane: true
+      - id: z5_fg_kamboja_left
+        z_depth_y: -0.35
+        asset: assets/foliage/kamboja_branch_L.png
+        cardstock_mm: 3
+        wind_sway: {amplitude_deg: 2.4, period_sec: 3.5}
+      - id: z5_fg_shrub_right
+        z_depth_y: -0.25
+        asset: assets/foliage/shrub_corner_R.png
+        cardstock_mm: 3
+        wind_sway: {amplitude_deg: 1.2, period_sec: 4.2}
+
+    fog_planes:
+      - {id: fog_back, z_depth_y: 8.2, opacity: 0.32, tint: "#C8BA98", drift_x: 0.18}
+      - {id: fog_mid,  z_depth_y: 5.4, opacity: 0.22, tint: "#8A9590", drift_x: -0.14}
+      - {id: fog_near, z_depth_y: 2.9, opacity: 0.14, tint: "#6A7678", drift_x: 0.10}
+
+    lights:
+      horizon_backlight: {type: AREA, pos: [0.0, 12.2, 2.8], color: "#DFD3B0", energy: 380}
+      moon_rim:          {type: SUN,  rot_deg: [55, 18, -32], color: "#8FA8B8", energy: 0.65}
+      ambient_tint:      {color: "#1B2327", strength: 0.28}
+
+shots:
+  - id: s01
+    scene: graveyard_gate
+    beats: [b001]
+    max_duration_sec: 4.0
+    cameras:
+      landscape_16x9:
+        lens_mm: 38
+        dof_fstop: 4.0
+        focus_target: tokoh_utama
+        start_pos: [0.0, -3.6, 1.35]
+        end_pos:   [0.0, -3.0, 1.38]
+        look_at:   [0.0, 1.8, 1.25]
+      portrait_9x16:
+        lens_mm: 42
+        dof_fstop: 4.0
+        focus_target: tokoh_utama
+        start_pos: [0.0, -4.1, 1.35]
+        end_pos:   [0.0, -3.5, 1.38]
+        look_at:   [0.0, 1.8, 1.25]

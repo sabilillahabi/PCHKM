@@ -1,0 +1,24 @@
+# Outline induk cerita: mengunci pantangan, fair-play clue, callback, dan batas antar episode.
+story_slug: template-cerita
+logline: "Satu kalimat premis konflik konkret yang langsung memancing rasa ingin tahu."
+
+rules_of_the_world:
+  pantangan:
+    - "Aturan kampung/gaib yang jelas batasnya dan tidak boleh dilanggar sendiri oleh naskah."
+  fair_play_clues:
+    - clue: "Detail fisik kecil atau frasa persis yang ditanam di 30% awal cerita."
+      planted_in: "ep01 / b002"
+      payoff_in: "ep01 / b010"
+      exact_callback_phrase: "frasa atau benda persis yang muncul kembali saat twist"
+
+episodes:
+  - episode: 1
+    title: "Judul Episode 1"
+    target_words: 300          # 280-320 untuk oneshot; 1100-1300 untuk serial 3-4 part
+    key_events:
+      - "Anomali konkret di 0-3 detik pertama (mandiri untuk penonton Shorts)."
+      - "Penyangkalan rasional singkat sambil memperkenalkan clue fisik."
+      - "Midpoint re-hook (1:00-1:20): gangguan nyata + 1-2 detik hening total sebelum eskalasi."
+      - "Reveal + kejutan kedua memakai exact lexical callback tanpa over-explain."
+    cliffhanger_or_ending: "Potong ketat 0,5-0,8 detik setelah detail ganjil terakhir."
+    forbidden_spoilers_from_future_eps: []

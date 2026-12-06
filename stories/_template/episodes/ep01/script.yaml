@@ -1,0 +1,51 @@
+# Template naskah episode PCHKM.
+# Aturan inti:
+# - Nol em dash (U+2014) dan nol double hyphen (--).
+# - Inline vocal tags Gemini 3.8 (<gasp>, <sigh>, <breath>, <short pause>) boleh dipakai di `text`,
+#   dan otomatis dibersihkan saat membuat .srt oleh timeline.py.
+# - Flag `shorts_only: true` untuk hook jembatan Part 2-4; `long_only: true` untuk cold open & epilog 16:9.
+# - Tidak boleh ada `visual: black` atau `text_card` di awal maupun tengah Shorts.
+
+episode: 1
+title: "Judul Episode"
+youtube_title: "Premis Misteri Singkat Maks 60 Karakter"
+thumbnail:
+  beat: b004
+  text: "2-4 KATA HOOK"        # Harus 0 overlap kata kunci dengan youtube_title
+
+tts:
+  locked: false                # Ubah ke true setelah repace ~115 wpm disetujui
+
+parts:
+  - part: 1
+    title: "Judul Bagian 1"
+    beats:
+      - id: b001
+        speaker: narrator
+        text: "Kalimat hook 0-3 detik mandiri yang langsung menaruh konflik atau anomali konkret."
+        shot: s01
+        pause_after: 0.35
+
+      - id: b002
+        speaker: narrator
+        text: "Detail properti fisik yang jadi fair-play clue, singkat dan membumi tanpa klise."
+        shot: s02
+        pause_after: 0.35
+
+      - id: b003
+        speaker: tokoh_desa
+        text: "Dialog singkat tokoh desa yang terdengar alami, bukan eksposisi buku teks."
+        shot: s02
+        pause_after: 0.45
+
+      - id: b004
+        speaker: narrator
+        text: "<breath> Momen midpoint atau eskalasi tepat setelah hening total satu setengah detik."
+        shot: s03
+        pause_after: 0.50
+
+      - id: b005
+        speaker: entitas
+        text: "<short pause> Bisikan dingin dengan exact lexical callback dari awal cerita."
+        shot: s04
+        pause_after: 0.55      # Ending Shorts dipotong ketat 0,5-0,8 dtk setelah kata + SFX terakhir

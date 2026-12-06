@@ -1,0 +1,94 @@
+# Template cerita baru PCHKM (salin folder _template menjadi stories/<slug>/).
+title: "Judul Cerita"
+slug: template-cerita
+format: oneshot               # oneshot (9:16 tunggal 280-320 kata) | serial (3-4 part + long-form 16:9)
+hashtag: "#CeritaHororJawa"
+language: id
+channel: kemenyan-malam       # Mengacu ke channels/kemenyan-malam.yaml
+
+# --- Visual Papercraft Style Lock (jangan hapus frasa culture lock & anti-frame) ---
+style_reference: assets/style_refs/ref_graveyard_couple.jpg
+style_block: >-
+  Dark semi-realistic digital painting fused with tactile 3D layered papercraft cardstock diorama,
+  dense richly layered matte painted heavy cardstock scenery with scalloped layered paper clouds and
+  crisp cut-paper edges, muted desaturated nocturnal charcoal-slate and olive-moss palette backlit
+  by pale misty amber horizon glow, soft physical paper cast shadows, cinematic fog. Rural Central
+  Java, Indonesia; authentic Javanese architecture, kijing stone graves, and kamboja foliage.
+  Full-bleed edge-to-edge scene viewed from inside the world, no outer frame, no border, no wooden
+  frame, no puppet rods, no sticks, no readable text.
+
+style_block_parts: >-
+  Dark semi-realistic digital painting with matte painted cardstock paper texture matching the
+  locked reference palette, realistic serious Indonesian adult human proportions and facial anatomy
+  (not cute cartoon, not dot eyes, not wayang silhouette), crisp cut-paper silhouette edges, smoothly
+  rounded overlapping joint ends (rounded neck, full natural shoulders, elbow, wrist, hip, knee, and
+  ankle caps so joints never leave gaps or look pasted when bent), flat even studio lighting with
+  zero cast shadow onto the backdrop. Isolated cleanly on a pure solid flat white background
+  (#FFFFFF) with wide generous empty spacing between separate parts, zero overlap, no rods, no
+  sticks, no labels, no text.
+
+negative_block: >-
+  cute cartoon, chibi, anime, dot eyes, button eyes, wayang kulit silhouette, sharp pointy wayang
+  nose, wooden puppet rods, tuding, sticks, strings, wooden diorama box frame, outer border,
+  shadowbox frame, glossy 3D plastic, European gothic graveyard, Western architecture, readable
+  text, watermark, gore.
+
+# --- Render Video Lock ---
+render:
+  engine: blender-bpy-25d-papercraft
+  fps: 24
+  mode: hybrid_12rig_24cam
+  cfr: true
+
+# --- Gemini 3.8 Flash TTS Lock ---
+tts_engine: gemini-3.8-flash-tts
+gemini_language: id-ID
+gemini_pace: "Tempo tenang, mengalir alami sekitar 115 wpm, tidak terburu-buru namun tidak terseret."
+
+gemini_voices:
+  narrator:
+    # LOCKED oleh Bil: narator pria Kemenyan Malam = Varo (wanita = Aoede).
+    voice: Varo
+    style: "Pencerita horor laki-laki Indonesia, suara rendah hangat namun menyimpan ketegangan tertahan, intim seperti bercerita pelan di malam hari, artikulasi jelas."
+  tokoh_utama:
+    voice: Varo
+    style: "Sama dengan narator."
+  tokoh_desa:
+    voice: Iapetus
+    style: "Bapak desa Jawa usia 55 tahun, sopan tapi datar dan janggal, logat Jawa tipis alami."
+  entitas:
+    voice: Achernar
+    style: "Berbisik lirih dan dingin dari jarak dekat, napas tipis terdengar jelas, hampa namun mengancam."
+
+# --- Library Karakter (Alur Wajib 2 Langkah: Master Turnaround -> 2 Lembar Parts Sheet) ---
+characters:
+  - name: tokoh_utama
+    display_name: "Bayu (narator, aku)"
+    character_block: >-
+      Young Javanese Indonesian man, 25 years old, realistic lean adult proportions, short neat
+      black hair, faint thin mustache stubble, tense tired eyes, wearing a faded dark charcoal-navy
+      flannel shirt with full shoulders and untucked hem covering the hips over a muted dark grey
+      t-shirt, worn dark olive trousers, and muddy dark boots.
+    turnaround: characters/tokoh_utama/turnaround.png
+    parts_sheets:
+      upper: characters/tokoh_utama/parts_upper.png    # Sheet A: kepala + ekspresi + torso bahu penuh + lengan kiri/kanan lurus
+      lower: characters/tokoh_utama/parts_lower.png    # Sheet B: pelvis + paha/betis/telapak kaki kiri & kanan terpisah
+    variants:
+      hand_flashlight_R: characters/tokoh_utama/variants/hand_flashlight_R.png
+      closeup_head: characters/tokoh_utama/variants/closeup_head/
+    rig_anchors: characters/tokoh_utama/rig_anchors.json
+    effect: none
+
+  - name: entitas
+    display_name: "Sosok di Balik Pagar"
+    character_block: >-
+      Gaunt pale Javanese woman in her late 20s, realistic hollow serious face, long dark hair
+      partly loose from an old bun, wearing a faded torn dusty-mauve kebaya and dark batik jarik,
+      matte painted cardstock layers.
+    turnaround: characters/entitas/turnaround.png
+    parts_sheets:
+      upper: characters/entitas/parts_upper.png
+      lower: characters/entitas/parts_lower.png
+    variants: {}
+    rig_anchors: characters/entitas/rig_anchors.json
+    effect: whisper

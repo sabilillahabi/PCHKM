@@ -1,0 +1,29 @@
+# Sound design wajib per episode (build menolak tanpa sound.yaml).
+# Minimal 8 SFX per episode (idealnya 12-15 SFX kausal) + 1 sampai 2 silent beat 1-2 detik.
+
+music:
+  file: bgm_dark_ambient
+  vol: -18
+  duck_under_voice: -5
+  fade_in: 1.5
+  fade_out: 2.0
+  mute_on_beats: [b004]
+
+# Momen hening total (BGM + ambience dipotong 100%) sebelum scare / reveal.
+audio_cuts:
+  - beat: b004
+    at: start
+    duration_sec: 1.5
+    reason: "Hening total sebelum midpoint reveal agar hantaman SFX berikutnya mengagetkan."
+    resume_trigger: "sfx_hit_big"
+
+ambience:
+  - {file: amb_night_village, from: b001, to: b005, vol: -15}
+
+# Isi minimal 8 SFX aktual pada episode produksi nyata.
+sfx:
+  b001: {file: sfx_flashlight_click, at: start, vol: -10}
+  b002: {file: sfx_footsteps_dirt, at: 0.4, vol: -13}
+  b003: {file: sfx_hit_low, at: end, vol: -11}
+  b004: {file: sfx_hit_big, at: 1.5, vol: -6}
+  b005: {file: sfx_hit_big, at: end, vol: -5}

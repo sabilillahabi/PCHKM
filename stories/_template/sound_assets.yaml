@@ -1,0 +1,44 @@
+# Manifest lisensi aset suara cerita (utamakan Pixabay bebas atribusi; DILARANG CC BY-SA).
+# File audio aktual ditaruh di assets/sound/<file>.mp3 (diabaikan di .gitignore).
+assets:
+  - id: bgm_dark_ambient
+    kind: music
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Drone gelap berdenyut pelan tanpa melodi ramai."
+
+  - id: amb_night_village
+    kind: ambience
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Angin malam desa tipis dan jangkrik jauh."
+
+  - id: sfx_flashlight_click
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Klik sakelar senter fisik."
+
+  - id: sfx_footsteps_dirt
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Langkah pelan di tanah lembap dan daun kering."
+
+  - id: sfx_hit_low
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Sub-bass boom pendek untuk transisi ancaman."
+
+  - id: sfx_hit_big
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Hantaman scare tajam tepat setelah silent beat 1-2 detik."

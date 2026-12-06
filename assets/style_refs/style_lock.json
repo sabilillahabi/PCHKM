@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "project": "PCHKM",
+  "channel": "kemenyan-malam",
+  "locked_at": "2026-12-05",
+  "reference_image": {
+    "path": "assets/style_refs/ref_graveyard_couple.jpg",
+    "sha256": "61877dee0ab5c0c106d0fd2af40970b17acffe3c555774a41878adb20fe83ef1",
+    "width": 1024,
+    "height": 571,
+    "bytes": 159107
+  },
+  "mandatory_correction_from_reference": {
+    "remove_outer_box_frame": true,
+    "note": "Reference image contains a thin dark rectangular outer border/frame. All production scenes MUST be full-bleed edge-to-edge viewed from inside the world, with zero outer box frame or wooden border."
+  },
+  "visual_dna": {
+    "core_style": "Dark semi-realistic digital painting fused with tactile 2.5D/3D layered papercraft cardstock diorama, matte painted heavy paper texture, soft physical cast shadows, cinematic nocturnal fog.",
+    "character_proportions": "Serious semi-realistic Indonesian/Javanese adult human proportions and facial anatomy rendered in matte painted cardstock layers. Never cute cartoon, never dot eyes, never wayang kulit silhouette.",
+    "cardstock_edge_mm": [3, 4],
+    "diorama_min_z_layers": 5,
+    "diorama_target_z_layers": 6,
+    "z_layer_roles": [
+      "Z0: nocturnal sky and multi-tiered scalloped paper clouds",
+      "Z1: misty distant hills and dense treeline fully hiding the ground horizon seam",
+      "Z2: far midground fences, old walls, distant graves, secondary trees",
+      "Z3: main midground architecture (Javanese stone gate, kijing graves, joglo veranda)",
+      "Z4: articulated character stage, active props, ground plane, low grass/shrubs covering feet contact",
+      "Z5: upper-corner kamboja branches and lower-corner shrubs/stones natural framing"
+    ],
+    "palette": {
+      "shadow_core": ["#161C20", "#1E2528", "#232B27"],
+      "foliage_olive_charcoal": ["#2B352D", "#3A4438"],
+      "stone_and_soil": ["#4D5350", "#5A5247", "#6B675E"],
+      "muted_wardrobe_accents": ["#2B3440", "#685358", "#5E4A42"],
+      "horizon_backlight_amber": ["#C8BA98", "#DFD3B0"]
+    },
+    "culture_lock": "Rural Central Java, Indonesia (joglo, limasan, gebyok, mossy stone gapura, Javanese kijing graves, kamboja trees, teplok oil lamp, everyday flannel/sarung/kebaya/batik)."
+  },
+  "character_pipeline_lock": {
+    "step_1": "Generate full-body Master Turnaround (front/3-4, left, right, back/3-4) before cutting any parts.",
+    "step_2": "Generate 2 spacious neutral-pose Parts Sheets on pure #FFFFFF anchored to Master Turnaround: Sheet A (head + expressions + full-shoulder torso with hip-covering hem + straight left/right upper arms and forearms/hands) and Sheet B (pelvis + separate left/right thighs, calves, and feet).",
+    "joint_continuity": "Rounded overlapping joint caps on neck, shoulders, elbows, wrists, hips, knees, ankles.",
+    "off_hand_visibility_rule": "The non-prop arm must remain naturally visible in silhouette and motion; never flatten or hide it behind the torso so the character appears one-armed.",
+    "atmospheric_integration": "Match character black-level and nocturnal tint to Z-depth, add cardstock rim light, ground contact shadow, and subtle inter-part paper shadows."
+  },
+  "render_lock": {
+    "engine": "blender-4-cycles-python",
+    "fps": 24,
+    "cfr": true,
+    "rig_fps_effective": 12,
+    "camera_fps_effective": 24,
+    "transparent_max_bounces_min": 24
+  },
+  "negative_lock": [
+    "cute cartoon",
+    "chibi",
+    "anime",
+    "dot eyes",
+    "button eyes",
+    "wayang kulit silhouette",
+    "pointy wayang nose",
+    "wooden puppet rods",
+    "tuding",
+    "sticks",
+    "strings",
+    "wooden box frame",
+    "outer border",
+    "shadowbox frame",
+    "glossy 3D plastic",
+    "European gothic graveyard",
+    "Western architecture",
+    "readable text",
+    "watermark",
+    "gore"
+  ]
+}

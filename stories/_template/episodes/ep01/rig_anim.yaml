@@ -1,0 +1,29 @@
+# Tahap 3: Animasi rig karakter 12 FPS ("on twos") di atas panggung Blender 24 FPS Hybrid.
+# Pastikan off-hand (tangan yang tidak memegang senter/prop) selalu terlihat wajar.
+
+episode: 1
+rig_fps: 12
+
+shots:
+  s01:
+    characters:
+      - name: tokoh_utama
+        pos: [-0.35, 1.85, 0.0]
+        facing: front_3_4_right
+        posture: standing_alert
+        props:
+          right_hand: flashlight_on
+          left_hand: none
+        off_hand_pose: guard_hip_visible   # WAJIB terlihat di samping badan, bukan sembunyi rata di belakang
+        atmospheric_match:
+          night_tint: "#1D262B"
+          tint_factor: 0.26
+          rim_light_strength: 0.45
+          ground_contact_shadow: true
+        actions:
+          - {t: 0.0, type: breath_cycle, amplitude: 0.015, period_sec: 2.8}
+          - {t: 0.2, type: walk_step_slow, steps: 2, stride_m: 0.22}
+          - {t: 0.5, type: flashlight_sweep, yaw_deg: [-14, 18], pitch_deg: [-4, 6], duration: 2.2}
+          - {t: 1.4, type: blink, duration_frames: 2}
+          - {t: 2.4, type: micro_hold, frames: 8}
+          - {t: 2.8, type: head_turn, yaw_deg: 16, expression: tense, duration: 0.6}

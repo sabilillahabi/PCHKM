@@ -1,0 +1,49 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Heavy generated media & render caches (keep canonical assets/style_refs/ tracked)
+output/
+cache/
+.cache/
+renders/
+assets/sound/
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.wav
+*.mp3
+*.flac
+*.aac
+*.ogg
+*.blend
+*.blend1
+
+# Episode generated visual assets (managed separately from main code branch)
+stories/*/characters/*/*.png
+stories/*/characters/*/*.jpg
+stories/*/characters/*/raw/
+stories/*/characters/*/parts/
+stories/*/characters/*/variants/
+stories/*/episodes/*/assets/
+stories/*/episodes/*/assets_modular/
+stories/*/episodes/*/audio/
+stories/*/episodes/*/cache/
+stories/*/episodes/*/output/
+stories/*/episodes/*/thumbnail/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

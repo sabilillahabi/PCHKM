@@ -1,0 +1,90 @@
+# Konfigurasi brand channel Kemenyan Malam untuk PCHKM.
+# Dipakai oleh semua cerita yang mencantumkan `channel: kemenyan-malam` di story.yaml.
+# Klip outro channel disimpan di channels/kemenyan-malam/audio/ dan dipakai ulang lintas episode.
+
+name: "Kemenyan Malam"
+tagline: "Dengarkan pelan-pelan. Mereka juga sedang mendengarkan."
+signature: "Kemenyan Malam"
+
+# --- Gemini 3.8 Flash TTS Lock ---
+tts_engine: gemini-3.8-flash-tts
+language: id-ID
+
+# Suara outro channel (khusus video panjang 16:9). Tidak boleh dipakai oleh tokoh cerita mana pun.
+outro_voice: Vindemiatrix
+outro_gender: female
+outro_style: "Perempuan berbisik sangat pelan dan lebih lambat, hangat namun dingin, seolah suaranya menghilang perlahan di akhir kalimat."
+
+# Brand narrator voices (LOCKED oleh Bil).
+narrator_voices:
+  male: Varo
+  female: Aoede
+
+# Aturan ekspresi & tempo default
+voice_defaults:
+  target_wpm_min: 110
+  target_wpm_max: 130
+  ideal_wpm: 115
+  max_slow_lines_per_part: 3
+  repace_max_tempo: 1.25
+  strip_inline_tags_in_srt: true
+
+# --- Standar Video & Render (LOCKED oleh Bil) ---
+video:
+  engine: blender-bpy-25d-papercraft
+  fps: 24
+  mode: hybrid_12rig_24cam     # Rig karakter, daun, senter, kabut = 12 FPS (on twos); Kamera 3D = 24 FPS (on ones)
+  cfr: true
+  gop: 48
+  pixel_format: yuv420p
+  codec: h264_high
+  audio_sample_rate: 48000
+  long_resolution: [1920, 1080]
+  short_resolution: [1080, 1920]
+
+# --- Struktur Episode ---
+structure:
+  intro: false                 # Tanpa kartu intro channel; video langsung buka dengan beat pertama (0-3s hook)
+  chapter_cards: false         # Tanpa kartu bab di tengah video; timestamp bab masuk ke deskripsi YouTube Long-form
+  shorts_black_screen: false   # Dilarang layar hitam di awal/tengah Shorts
+  shorts_max_seconds: 175      # Batas keras <= 2:55 (target 2:30-2:50)
+  shorts_tail_max_seconds: 0.8 # Potong ketat 0.5-0.8 detik setelah kata terakhir + SFX hit
+  long_cold_open_only: true    # Long-form wajib cold open eksklusif 15-25 dtk + epilog eksklusif 1-2 menit
+
+# --- Audio Mix Target ---
+audio_mix:
+  target_lufs: -14.0
+  lufs_tolerance: 1.0
+  max_true_peak_dbtp: -1.5
+  pre_aac_peak_target_dbtp: -2.5
+  bed_gap_min_db: 12.0
+  bed_gap_max_db: 26.0
+  min_sfx_per_episode: 8
+  required_silent_beats: [1, 2]
+
+# --- Tampilan Outro & Watermark ---
+text_color: "#E8E2D6"
+
+# Watermark teks polos + drop shadow tipis (tanpa kotak gelap di belakang teks).
+watermark:
+  enabled: true
+  text: "Kemenyan Malam"
+  opacity: 0.6
+  box: false
+  drop_shadow: true
+
+# --- Distribusi & Cadence ---
+publishing:
+  max_shorts_per_day: 1
+  min_gap_hours: 24
+  publish_time_wib: "19:00"
+  title_optimal_max_chars: 60
+  title_hard_max_chars: 70
+  tags_min: 10
+  tags_max: 15
+  tags_max_total_chars: 500
+  pinned_comment_max_chars: 160
+  hashtags:
+    youtube_shorts: 3
+    youtube_long: 5
+    tiktok_ig: 7

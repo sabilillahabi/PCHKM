@@ -1,0 +1,20 @@
+# Per-beat acting direction untuk Gemini 3.8 Flash TTS (`speech_metadata.style`).
+# Perubahan emosi/akting boleh dipakai pada banyak beat agar video hidup.
+# Yang dibatasi MAKSIMAL 3 baris per part hanyalah entri dengan `slow: true` (perlambatan tempo).
+
+beats:
+  b001:
+    slow: false
+    style: "Suara rendah, langsung tegas tapi tertahan, seolah membuka rahasia yang baru saja dialami."
+
+  b003:
+    slow: false
+    style: "Nada ramah khas bapak desa, tetapi datar tanpa intonasi kaget saat menyebut hal ganjil."
+
+  b004:
+    slow: true
+    style: "Napas pendek tertahan, suara sedikit bergetar menekan panik, sedikit melambat sebelum kalimat selesai."
+
+  b005:
+    slow: true
+    style: "Berbisik sangat dekat dengan telinga, dingin dan hampa, artikulasi konsonan tetap jernih."
