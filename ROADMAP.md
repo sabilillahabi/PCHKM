@@ -16,18 +16,16 @@ Tujuan: mengunci seluruh aturan visual, cerita, audio, dan YouTube di dalam repo
 
 ---
 
-## Fase 1: Demo V2 di Dalam Repo `PCHKM` (Verifikasi Kualitas Visual & Rigging)
+## Fase 1: Demo V2 di Dalam Repo `PCHKM` (Menunggu ACC Bil)
 Tujuan: menyelesaikan seluruh temuan major dari Demo V1 langsung menggunakan modul inti `engine/` dan `pipeline/asset_slicer.py` sebelum produksi episode penuh.
 
-- [ ] Bangun `pipeline/asset_slicer.py` (NumPy flood-fill `#FFFFFF`, erosi anti-halo 1-2px, deteksi komponen, ekspor `rig_anchors.json` + debug skeleton overlay).
-- [ ] Bangun modul inti `engine/` (Blender 4.x `bpy`):
-  - `scene_builder.py` (minimal 5-6 layer tumpang tindih menutup horizon, ambient depth-haze + rim light agar karakter menyatu dengan latar, cardstock edge 3-4mm, `transparent_max_bounces >= 24`, soft ground contact shadow).
-  - `puppet_rig.py` (parent-child / Armature penuh: pelvis, torso bahu penuh, lengan kiri & kanan terpisah dengan off-hand terlihat natural, paha/betis/telapak kaki terpisah, kepala + swappable ekspresi & kedip mata, volumetric flashlight cone).
-  - `camera_rig.py` & `render_shot.py` (**24 FPS Hybrid CFR**: rig/daun/senter 12 FPS on-twos, kamera 24 FPS on-ones; SHA-256 shot cache; auto-cleanup kamera overview).
-- [ ] Uji Demo V2 (`stories/demo-v2/`):
-  - Master Turnaround Bayu utuh -> 2 lembar Parts Sheet pose netral (Sheet A Upper/Head + Sheet B Lower/Legs) -> rakit & cek Skeleton QA Overlay.
-  - Diorama kuburan Jawa padat 5-6 layer (tanpa garis horizon kosong).
-  - Render 24 FPS Hybrid CFR (`16:9` & `9:16`) -> inspeksi visual & ACC Bil.
+- [x] Bangun `pipeline/asset_slicer.py` (NumPy/OpenCV flood-fill `#FFFFFF`, erosi anti-halo 1-2px, deteksi komponen, dekomposisi turnaround dengan rounded joint caps, ekspor `rig_anchors.json` + debug skeleton overlay).
+- [x] Bangun modul inti `engine/` (Blender 4.x `bpy`) + `pchkm.py` CLI awal + unit tests (`tests/test_phase1.py`):
+  - `scene_builder.py` (6 lapis Z0-Z5 tumpang tindih menutup horizon, ambient depth-haze + rim light agar karakter menyatu dengan latar, cardstock backing 3-4mm, `transparent_max_bounces >= 24`, fog 4-edge fade lembut).
+  - `puppet_rig.py` (parent-child penuh 13 part: pelvis, torso bahu penuh & hem penutup pinggul, lengan kiri & kanan terpisah dengan off-hand terlihat natural, paha/betis/telapak kaki terpisah, kepala + swappable ekspresi & kedip mata, volumetric flashlight cone + spotlight).
+  - `camera_rig.py`, `blender_runner.py` & `render_shot.py` (**24 FPS Hybrid CFR**: rig/daun/senter 12 FPS on-twos, kamera 24 FPS on-ones; SHA-256 shot cache; auto-cleanup kamera overview; verifikasi otomatis `ffprobe`).
+- [x] Uji Demo V2 (`stories/demo-v2/`): Master Turnaround Bayu -> 13 part artikulasi + Skeleton QA Overlay + diorama kuburan Jawa padat 6 lapis + render 24 FPS Hybrid CFR (`16:9` & `9:16`) terverifikasi `ffprobe` (`24/1`, 96 frame).
+- [ ] Inspeksi visual Demo V2 & ACC Bil sebelum lanjut Fase 2.
 
 ---
 

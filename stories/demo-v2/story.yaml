@@ -1,0 +1,27 @@
+# Demo V2 PCHKM: Uji verifikasi diorama 6-layer padat + rig artikulasi 2 tangan Bayu + 24 FPS Hybrid CFR.
+title: "Demo V2: Gerbang Makam Wringinpitu"
+slug: demo-v2
+format: oneshot
+hashtag: "#KemenyanMalam"
+language: id
+channel: kemenyan-malam
+
+style_reference: assets/style_refs/ref_graveyard_couple.jpg
+render:
+  engine: blender-bpy-25d-papercraft
+  fps: 24
+  mode: hybrid_12rig_24cam
+  cfr: true
+
+tts_engine: gemini-3.8-flash-tts
+gemini_language: id-ID
+gemini_voices:
+  narrator:
+    voice: Varo
+    style: "Suara rendah, intim, tenang namun menyimpan ketegangan tertahan."
+
+characters:
+  - name: bayu
+    display_name: "Bayu"
+    turnaround: characters/bayu/raw/turnaround.jpg
+    rig_anchors: characters/bayu/rig_anchors.json

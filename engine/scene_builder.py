@@ -1,0 +1,589 @@
+"""Blender 4.x 2.5D-in-3D dense papercraft diorama stage builder (pure bpy + stdlib).
+
+Implements RULES.md Sections 1-2 & docs/03-3d-blocking-and-rig.md:
+- 5 to 6 overlapping Z-depth layers (Z0 scalloped sky -> Z1 horizon treeline hiding floor
+  seam -> Z2 far midground graves -> Z3 main architecture -> Z4 stage floor/shrubs/rig ->
+  Z5 foreground framing branches & corner props).
+- Fast cutout shader via MixShader(Transparent BSDF, Diffuse BSDF) + atmospheric nocturnal
+  color matching so characters blend naturally into fog and never look like pasted stickers.
+- Cardstock edge thickness backing (3-4 mm) for tactile physical paper shadows.
+- Camera-ray-only drifting fog planes between Z layers.
+- Cycles safety: transparent_max_bounces >= 24, use_persistent_data = True, sample clamping,
+  and dynamic OpenImageDenoiser detection (avoids crash on apt builds without OIDN).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from typing import Any
+
+import bpy
+
+
+def hex_to_linear_rgb(hex_color: str) -> tuple[float, float, float]:
+    """Convert #RRGGBB sRGB hex string into Blender linear RGB tuple."""
+    h = hex_color.strip().lstrip("#")
+    r = int(h[0:2], 16) / 255.0
+    g = int(h[2:4], 16) / 255.0
+    b = int(h[4:6], 16) / 255.0
+
+    def to_lin(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    return (to_lin(r), to_lin(g), to_lin(b))
+
+
+def reset_scene() -> bpy.types.Scene:
+    """Clear default Blender objects/materials/images and return a clean scene."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.unit_settings.system = "METRIC"
+    scene.unit_settings.scale_length = 1.0
+    return scene
+
+
+def configure_cycles(
+    scene: bpy.types.Scene,
+    samples: int = 24,
+    transparent_max_bounces: int = 28,
+    use_denoising: bool = False,
+    fps: int = 24,
+    res_x: int = 1280,
+    res_y: int = 720,
+    fast_cpu_mode: bool = False,
+) -> None:
+    """Configure Cycles CPU/GPU settings locked in docs/03-3d-blocking-and-rig.md."""
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.05 if fast_cpu_mode else 0.035
+
+    # CRITICAL (Lesson #1): transparent_max_bounces MUST be >= 24 to prevent black boxes
+    # where overlapping cutout foliage, fog planes, and paper layers stack.
+    scene.cycles.transparent_max_bounces = max(24, int(transparent_max_bounces))
+    if fast_cpu_mode:
+        scene.cycles.max_bounces = 1
+        scene.cycles.diffuse_bounces = 0
+        scene.cycles.glossy_bounces = 0
+        scene.cycles.transmission_bounces = 0
+    else:
+        scene.cycles.max_bounces = 3
+        scene.cycles.diffuse_bounces = 1
+        scene.cycles.glossy_bounces = 1
+        scene.cycles.transmission_bounces = 2
+    scene.cycles.volume_bounces = 0
+    scene.cycles.sample_clamp_direct = 3.0
+    scene.cycles.sample_clamp_indirect = 1.5
+
+    # Keep loaded PNG textures persistent across frame renders.
+    scene.render.use_persistent_data = True
+    scene.render.fps = fps
+    scene.render.fps_base = 1.0
+    scene.render.resolution_x = res_x
+    scene.render.resolution_y = res_y
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+
+    # Guard against Blender apt builds compiled without OpenImageDenoiser (Lesson #2).
+    scene.cycles.use_denoising = False
+    if use_denoising:
+        try:
+            scene.cycles.use_denoising = True
+            scene.cycles.denoiser = "OPENIMAGEDENOISE"
+        except Exception:
+            scene.cycles.use_denoising = False
+
+    # Filmic / AgX balanced nocturnal color management.
+    scene.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in scene.view_settings.bl_rna.properties["view_transform"].enum_items] else "Filmic"
+    scene.view_settings.exposure = 0.10
+
+
+def setup_world_and_lights(scene: bpy.types.Scene, lights_cfg: dict[str, Any]) -> None:
+    """Create dark nocturnal world ambiance + warm misty horizon backlight + cool moon rim."""
+    world = bpy.data.worlds.new("PCHKM_World")
+    scene.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    nt.nodes.clear()
+    bg = nt.nodes.new("ShaderNodeBackground")
+    amb = lights_cfg.get("ambient_tint", {"color": "#182024", "strength": 0.24})
+    r, g, b = hex_to_linear_rgb(amb.get("color", "#182024"))
+    bg.inputs["Color"].default_value = (r, g, b, 1.0)
+    bg.inputs["Strength"].default_value = float(amb.get("strength", 0.24))
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
+
+    # 1. Warm pale misty amber horizon backlight (signature illumination from ref_graveyard_couple.jpg).
+    hl = lights_cfg.get("horizon_backlight", {})
+    l_data = bpy.data.lights.new("HorizonBacklight", type="AREA")
+    l_data.shape = "RECTANGLE"
+    l_data.size = float(hl.get("size_x", 11.0))
+    l_data.size_y = float(hl.get("size_y", 4.5))
+    l_data.color = hex_to_linear_rgb(hl.get("color", "#DFD3B0"))
+    l_data.energy = float(hl.get("energy", 420.0))
+    l_obj = bpy.data.objects.new("HorizonBacklight", l_data)
+    scene.collection.objects.link(l_obj)
+    pos = hl.get("pos", [0.0, 11.8, 2.9])
+    l_obj.location = (float(pos[0]), float(pos[1]), float(pos[2]))
+    l_obj.rotation_euler = (math.radians(-82.0), 0.0, 0.0)
+    l_obj.visible_camera = False
+
+    # 2. Cool nocturnal moonlight key/rim angled slightly from upper-front-left to carve paper shadows.
+    ml = lights_cfg.get("moon_rim", {})
+    m_data = bpy.data.lights.new("MoonKeyRim", type="SUN")
+    m_data.color = hex_to_linear_rgb(ml.get("color", "#92AAB8"))
+    m_data.energy = float(ml.get("energy", 0.95))
+    m_data.angle = math.radians(float(ml.get("angle_deg", 12.0)))
+    m_obj = bpy.data.objects.new("MoonKeyRim", m_data)
+    scene.collection.objects.link(m_obj)
+    rot = ml.get("rot_deg", [52.0, 14.0, -28.0])
+    m_obj.rotation_euler = tuple(math.radians(float(v)) for v in rot)
+
+    # 3. Soft front-top nocturnal fill so matte painted details on Z3/Z4 remain legible without flat glare.
+    fl = lights_cfg.get("stage_fill", {})
+    f_data = bpy.data.lights.new("StageSoftFill", type="AREA")
+    f_data.shape = "RECTANGLE"
+    f_data.size = float(fl.get("size_x", 8.0))
+    f_data.size_y = float(fl.get("size_y", 4.0))
+    f_data.color = hex_to_linear_rgb(fl.get("color", "#7E94A0"))
+    f_data.energy = float(fl.get("energy", 115.0))
+    f_obj = bpy.data.objects.new("StageSoftFill", f_data)
+    scene.collection.objects.link(f_obj)
+    fpos = fl.get("pos", [-1.6, -2.6, 3.6])
+    f_obj.location = (float(fpos[0]), float(fpos[1]), float(fpos[2]))
+    f_obj.rotation_euler = (math.radians(58.0), 0.0, math.radians(-16.0))
+    f_obj.visible_camera = False
+
+
+def load_image_cached(path: str) -> bpy.types.Image:
+    """Load an image once and reuse across materials."""
+    abs_p = os.path.abspath(path)
+    for img in bpy.data.images:
+        if os.path.abspath(bpy.path.abspath(img.filepath)) == abs_p:
+            return img
+    img = bpy.data.images.load(abs_p)
+    img.colorspace_settings.name = "sRGB"
+    return img
+
+
+def build_cutout_material(
+    name: str,
+    image_path: str,
+    is_emissive_backdrop: bool = False,
+    emission_strength: float = 0.0,
+    night_tint_hex: str | None = None,
+    tint_factor: float = 0.0,
+    value_scale: float = 1.0,
+    saturation: float = 0.96,
+    rim_boost: float = 0.0,
+    roughness: float = 0.92,
+) -> bpy.types.Material:
+    """Build a matte painted cardstock shader using fast Transparent+Diffuse alpha cutout."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = load_image_cached(image_path)
+    tex.extension = "CLIP"
+
+    # Subtle matte cardstock value & saturation calibration.
+    hsv = nt.nodes.new("ShaderNodeHueSaturation")
+    hsv.inputs["Saturation"].default_value = saturation
+    hsv.inputs["Value"].default_value = value_scale
+    nt.links.new(tex.outputs["Color"], hsv.inputs["Color"])
+    color_socket = hsv.outputs["Color"]
+
+    # Optional atmospheric nocturnal tint matching (prevents sticker-pasted look).
+    if night_tint_hex and tint_factor > 0.0:
+        mix_tint = nt.nodes.new("ShaderNodeMix")
+        mix_tint.data_type = "RGBA"
+        mix_tint.blend_type = "MIX"
+        mix_tint.inputs["Factor"].default_value = float(tint_factor)
+        tr, tg, tb = hex_to_linear_rgb(night_tint_hex)
+        mix_tint.inputs[7].default_value = (tr, tg, tb, 1.0)
+        nt.links.new(color_socket, mix_tint.inputs[6])
+        color_socket = mix_tint.outputs[2]
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+
+    if is_emissive_backdrop:
+        # Sky/clouds backdrop emits its own backlit amber paper glow subtly + receives diffuse.
+        emit = nt.nodes.new("ShaderNodeEmission")
+        emit.inputs["Strength"].default_value = emission_strength if emission_strength > 0 else 0.95
+        nt.links.new(color_socket, emit.inputs["Color"])
+        nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+        return mat
+
+    diff = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    diff.inputs["Roughness"].default_value = roughness
+    nt.links.new(color_socket, diff.inputs["Color"])
+
+    surface_shader = diff.outputs["BSDF"]
+
+    # Optional subtle cardstock emission/rim lift so dark figures stay readable with misty amber rim.
+    if emission_strength > 0.0 or rim_boost > 0.0:
+        emit = nt.nodes.new("ShaderNodeEmission")
+        emit.inputs["Strength"].default_value = float(emission_strength + rim_boost * 0.18)
+        nt.links.new(color_socket, emit.inputs["Color"])
+        add_s = nt.nodes.new("ShaderNodeAddShader")
+        nt.links.new(surface_shader, add_s.inputs[0])
+        nt.links.new(emit.outputs["Emission"], add_s.inputs[1])
+        surface_shader = add_s.outputs["Shader"]
+
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix_alpha = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(tex.outputs["Alpha"], mix_alpha.inputs["Fac"])
+    nt.links.new(transp.outputs["BSDF"], mix_alpha.inputs[1])
+    nt.links.new(surface_shader, mix_alpha.inputs[2])
+    nt.links.new(mix_alpha.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def create_textured_card_plane(
+    scene: bpy.types.Scene,
+    name: str,
+    width_m: float,
+    height_m: float,
+    pivot_uv: tuple[float, float],
+    material: bpy.types.Material,
+    cardstock_mm: float = 0.0,
+    cast_shadow: bool = True,
+) -> bpy.types.Object:
+    """Create a vertical XZ paper cutout plane whose local origin sits exactly at pivot_uv.
+
+    pivot_uv = (u, v) where u=0..1 left-to-right, v=0..1 bottom-to-top.
+    Optional cardstock_mm > 0 adds a subtle darkened backing slice behind the cutout
+    to provide tactile 3-4mm paper thickness and soft inter-layer edge shadow.
+    """
+    u, v = pivot_uv
+    x0 = -u * width_m
+    x1 = (1.0 - u) * width_m
+    z0 = -v * height_m
+    z1 = (1.0 - v) * height_m
+
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    verts = [
+        (x0, 0.0, z0),
+        (x1, 0.0, z0),
+        (x1, 0.0, z1),
+        (x0, 0.0, z1),
+    ]
+    faces = [(0, 1, 2, 3)]
+    mesh.from_pydata(verts, [], faces)
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for loop_idx, uv in enumerate(uvs):
+        uv_layer.data[loop_idx].uv = uv
+    mesh.update()
+
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj.data.materials.append(material)
+    obj.visible_shadow = bool(cast_shadow)
+
+    # Tactile cardstock edge backing (offset +cardstock_mm along +Y behind the artwork).
+    if cardstock_mm > 0.0:
+        back_y = float(cardstock_mm) * 0.001
+        bmesh = bpy.data.meshes.new(f"{name}_CardBack_Mesh")
+        bverts = [
+            (x0, back_y, z0),
+            (x1, back_y, z0),
+            (x1, back_y, z1),
+            (x0, back_y, z1),
+        ]
+        bmesh.from_pydata(bverts, [], [(0, 1, 2, 3)])
+        buv = bmesh.uv_layers.new(name="UVMap")
+        for loop_idx, uv in enumerate(uvs):
+            buv.data[loop_idx].uv = uv
+        bmesh.update()
+
+        # Darker cardstock backing reuses the same image alpha silhouette for crisp thick paper rim.
+        img_node = next((n for n in material.node_tree.nodes if n.type == "TEX_IMAGE"), None)
+        if img_node and img_node.image:
+            bmat = build_cutout_material(
+                f"{name}_CardBack_Mat",
+                bpy.path.abspath(img_node.image.filepath),
+                night_tint_hex="#13181B",
+                tint_factor=0.72,
+                value_scale=0.45,
+                saturation=0.5,
+            )
+            bobj = bpy.data.objects.new(f"{name}_CardBack", bmesh)
+            scene.collection.objects.link(bobj)
+            bobj.data.materials.append(bmat)
+            bobj.parent = obj
+            bobj.visible_shadow = bool(cast_shadow)
+
+    return obj
+
+
+def create_ground_plane(
+    scene: bpy.types.Scene,
+    name: str,
+    image_path: str,
+    width_m: float,
+    depth_m: float,
+    center_y: float,
+    z_height: float = 0.0,
+    tilt_deg: float = 1.5,
+) -> bpy.types.Object:
+    """Create the textured diorama soil & grass floor receiving character shadows."""
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    hw = width_m * 0.5
+    hd = depth_m * 0.5
+    verts = [
+        (-hw, -hd, 0.0),
+        (hw, -hd, 0.0),
+        (hw, hd, 0.0),
+        (-hw, hd, 0.0),
+    ]
+    mesh.from_pydata(verts, [], [(0, 1, 2, 3)])
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for idx, uv in enumerate(uvs):
+        uv_layer.data[idx].uv = uv
+    mesh.update()
+
+    mat = build_cutout_material(
+        f"{name}_Mat",
+        image_path,
+        night_tint_hex="#1A2224",
+        tint_factor=0.22,
+        value_scale=0.82,
+        saturation=0.88,
+        roughness=0.96,
+    )
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    obj.location = (0.0, center_y, z_height)
+    obj.rotation_euler = (math.radians(tilt_deg), 0.0, 0.0)
+    return obj
+
+
+def create_fog_plane(
+    scene: bpy.types.Scene,
+    name: str,
+    y_depth: float,
+    width_m: float,
+    height_m: float,
+    z_center: float,
+    tint_hex: str = "#B6B8A2",
+    opacity: float = 0.22,
+    noise_scale: float = 2.6,
+    seed_offset: float = 0.0,
+) -> bpy.types.Object:
+    """Create a camera-ray-only procedural misty fog sheet between Z layers."""
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    hw, hh = width_m * 0.5, height_m * 0.5
+    verts = [(-hw, 0.0, -hh), (hw, 0.0, -hh), (hw, 0.0, hh), (-hw, 0.0, hh)]
+    mesh.from_pydata(verts, [], [(0, 1, 2, 3)])
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for idx, uv in enumerate([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        uv_layer.data[idx].uv = uv
+    mesh.update()
+
+    mat = bpy.data.materials.new(name=f"{name}_Mat")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.inputs["Location"].default_value = (seed_offset, 0.0, 0.0)
+    mapping.inputs["Scale"].default_value = (1.6, 1.0, 1.0)
+    nt.links.new(tex_coord.outputs["UV"], mapping.inputs["Vector"])
+
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = noise_scale
+    noise.inputs["Detail"].default_value = 3.5
+    noise.inputs["Roughness"].default_value = 0.55
+    nt.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
+
+    # Soft vertical & horizontal fade to 0.0 at ALL 4 borders (eliminates hard floor cut line!).
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tex_coord.outputs["UV"], sep.inputs["Vector"])
+
+    v_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    v_ramp.color_ramp.interpolation = "B_SPLINE"
+    v_ramp.color_ramp.elements[0].position = 0.04
+    v_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    e_low = v_ramp.color_ramp.elements.new(0.28)
+    e_low.color = (1.0, 1.0, 1.0, 1.0)
+    e_high = v_ramp.color_ramp.elements.new(0.55)
+    e_high.color = (0.70, 0.70, 0.70, 1.0)
+    v_ramp.color_ramp.elements[3].position = 0.94
+    v_ramp.color_ramp.elements[3].color = (0.0, 0.0, 0.0, 1.0)
+    nt.links.new(sep.outputs["Y"], v_ramp.inputs["Fac"])
+
+    u_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    u_ramp.color_ramp.interpolation = "B_SPLINE"
+    u_ramp.color_ramp.elements[0].position = 0.02
+    u_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    e_u1 = u_ramp.color_ramp.elements.new(0.18)
+    e_u1.color = (1.0, 1.0, 1.0, 1.0)
+    e_u2 = u_ramp.color_ramp.elements.new(0.82)
+    e_u2.color = (1.0, 1.0, 1.0, 1.0)
+    u_ramp.color_ramp.elements[3].position = 0.98
+    u_ramp.color_ramp.elements[3].color = (0.0, 0.0, 0.0, 1.0)
+    nt.links.new(sep.outputs["X"], u_ramp.inputs["Fac"])
+
+    n_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    n_ramp.color_ramp.interpolation = "B_SPLINE"
+    n_ramp.color_ramp.elements[0].position = 0.30
+    n_ramp.color_ramp.elements[0].color = (0.15, 0.15, 0.15, 1.0)
+    n_ramp.color_ramp.elements[1].position = 0.78
+    n_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+    nt.links.new(noise.outputs["Fac"], n_ramp.inputs["Fac"])
+
+    mult_uv = nt.nodes.new("ShaderNodeMath")
+    mult_uv.operation = "MULTIPLY"
+    nt.links.new(v_ramp.outputs["Color"], mult_uv.inputs[0])
+    nt.links.new(u_ramp.outputs["Color"], mult_uv.inputs[1])
+
+    mult1 = nt.nodes.new("ShaderNodeMath")
+    mult1.operation = "MULTIPLY"
+    nt.links.new(mult_uv.outputs["Value"], mult1.inputs[0])
+    nt.links.new(n_ramp.outputs["Color"], mult1.inputs[1])
+
+    mult_op = nt.nodes.new("ShaderNodeMath")
+    mult_op.operation = "MULTIPLY"
+    mult_op.inputs[1].default_value = float(opacity)
+    nt.links.new(mult1.outputs["Value"], mult_op.inputs[0])
+
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    tr, tg, tb = hex_to_linear_rgb(tint_hex)
+    emit.inputs["Color"].default_value = (tr, tg, tb, 1.0)
+    emit.inputs["Strength"].default_value = 0.75
+
+    mix_s = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(mult_op.outputs["Value"], mix_s.inputs["Fac"])
+    nt.links.new(transp.outputs["BSDF"], mix_s.inputs[1])
+    nt.links.new(emit.outputs["Emission"], mix_s.inputs[2])
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    nt.links.new(mix_s.outputs["Shader"], out.inputs["Surface"])
+
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    obj.location = (0.0, y_depth, z_center)
+
+    # CRITICAL: Fog planes are camera-ray only so they never cast shadows or slow GI.
+    obj.visible_shadow = False
+    obj.visible_diffuse = False
+    obj.visible_glossy = False
+    obj.visible_transmission = False
+    return obj
+
+
+def build_stage_from_config(
+    scene: bpy.types.Scene,
+    stage_cfg: dict[str, Any],
+    total_frames: int,
+    rig_step: int = 2,
+) -> dict[str, bpy.types.Object]:
+    """Assemble all Z0..Z5 diorama layers, ground plane, animated foliage, and drifting fog."""
+    created: dict[str, bpy.types.Object] = {}
+    setup_world_and_lights(scene, stage_cfg.get("lights", {}))
+
+    # Ground plane
+    gcfg = stage_cfg.get("ground")
+    if gcfg:
+        created["ground"] = create_ground_plane(
+            scene,
+            "Z4_GroundFloor",
+            gcfg["asset"],
+            width_m=float(gcfg.get("width_m", 18.0)),
+            depth_m=float(gcfg.get("depth_m", 15.0)),
+            center_y=float(gcfg.get("center_y", 5.2)),
+            z_height=float(gcfg.get("z_height", 0.0)),
+            tilt_deg=float(gcfg.get("tilt_deg", 1.2)),
+        )
+
+    # Cutout Z layers (Z0..Z5)
+    for lcfg in stage_cfg.get("layers", []):
+        lid = lcfg["id"]
+        mat = build_cutout_material(
+            f"{lid}_Mat",
+            lcfg["asset"],
+            is_emissive_backdrop=bool(lcfg.get("is_sky_backdrop", False)),
+            emission_strength=float(lcfg.get("emission_strength", 0.0)),
+            night_tint_hex=lcfg.get("night_tint"),
+            tint_factor=float(lcfg.get("tint_factor", 0.0)),
+            value_scale=float(lcfg.get("value_scale", 1.0)),
+            saturation=float(lcfg.get("saturation", 0.95)),
+            rim_boost=float(lcfg.get("rim_boost", 0.0)),
+        )
+        piv = tuple(lcfg.get("pivot_uv", [0.5, 0.0]))
+        obj = create_textured_card_plane(
+            scene,
+            lid,
+            width_m=float(lcfg["width_m"]),
+            height_m=float(lcfg["height_m"]),
+            pivot_uv=(float(piv[0]), float(piv[1])),
+            material=mat,
+            cardstock_mm=float(lcfg.get("cardstock_mm", 0.0)),
+            cast_shadow=bool(lcfg.get("cast_shadow", True)),
+        )
+        pos = lcfg.get("pos", [0.0, float(lcfg.get("z_depth_y", 4.0)), 0.0])
+        obj.location = (float(pos[0]), float(pos[1]), float(pos[2]))
+        if "rot_z_deg" in lcfg:
+            obj.rotation_euler[2] = math.radians(float(lcfg["rot_z_deg"]))
+        if lcfg.get("flip_x"):
+            obj.scale[0] = -1.0
+
+        # Optional 12 FPS ("on twos") gentle wind sway around stem pivot.
+        sway = lcfg.get("wind_sway")
+        if sway:
+            amp = math.radians(float(sway.get("amplitude_deg", 2.0)))
+            period = float(sway.get("period_sec", 3.6))
+            phase = float(sway.get("phase_rad", 0.0))
+            fps = float(scene.render.fps)
+            for f in range(0, total_frames, rig_step):
+                t = f / fps
+                # Organic double-harmonic wind gust (never sterile uniform sine).
+                angle = amp * (0.72 * math.sin(2.0 * math.pi * t / period + phase) + 0.28 * math.sin(2.0 * math.pi * t / (period * 0.47) + phase * 1.7))
+                obj.rotation_euler[1] = angle
+                obj.keyframe_insert(data_path="rotation_euler", index=1, frame=f)
+            if obj.animation_data and obj.animation_data.action:
+                for fc in obj.animation_data.action.fcurves:
+                    for kp in fc.keyframe_points:
+                        kp.interpolation = "CONSTANT"
+
+        created[lid] = obj
+
+    # Drifting fog planes (12 FPS on-twos drift)
+    for idx, fcfg in enumerate(stage_cfg.get("fog_planes", [])):
+        fid = fcfg.get("id", f"Fog_{idx}")
+        fobj = create_fog_plane(
+            scene,
+            fid,
+            y_depth=float(fcfg["z_depth_y"]),
+            width_m=float(fcfg.get("width_m", 18.0)),
+            height_m=float(fcfg.get("height_m", 4.8)),
+            z_center=float(fcfg.get("z_center", 1.7)),
+            tint_hex=fcfg.get("tint", "#B8B8A2"),
+            opacity=float(fcfg.get("opacity", 0.20)),
+            noise_scale=float(fcfg.get("noise_scale", 2.4)),
+            seed_offset=float(idx) * 2.7,
+        )
+        drift_x = float(fcfg.get("drift_x", 0.12))
+        fps = float(scene.render.fps)
+        for f in range(0, total_frames, rig_step):
+            t = f / fps
+            fobj.location[0] = drift_x * t
+            fobj.keyframe_insert(data_path="location", index=0, frame=f)
+        if fobj.animation_data and fobj.animation_data.action:
+            for fc in fobj.animation_data.action.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "CONSTANT"
+        created[fid] = fobj
+
+    return created

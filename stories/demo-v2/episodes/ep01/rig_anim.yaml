@@ -1,0 +1,48 @@
+# Demo V2 Tahap 3: Animasi rig karakter Bayu 12 FPS ("on twos") di atas kamera 24 FPS ("on ones").
+# Kalibrasi sudut lengan kiri (+14..+22 deg bahu, +34..+46 deg siku => total ~54..66 deg) dengan
+# senter miring +50 deg di rest pose -> sorot senter mengarah lurus menyapu gapura & kijing Jawa!
+
+episode: 1
+rig_fps: 12
+
+shots:
+  s01_graveyard_approach:
+    characters:
+      - name: bayu
+        anchors: characters/bayu/rig_anchors.json
+        pos: [-0.62, 1.85, 0.0]
+        scale: 1.0
+        flashlight_on: true
+        cardstock_mm: 3.5
+        atmospheric_match:
+          night_tint: "#192328"
+          tint_factor: 0.20
+          value_scale: 0.88
+          rim_boost: 0.34
+          ground_contact_shadow: true
+        anim:
+          blink_windows: [[0.75, 0.90], [3.08, 3.22]]
+          tense_after_sec: 2.25
+          tracks:
+            # 0.0-1.35s: 2 langkah pelan mendekat; 1.35-2.15s: micro-hold tegang; 2.20-4.0s: reaksi waspada
+            root_x_offset:    [[0.0, 0.0], [0.68, 0.15], [1.35, 0.30], [2.15, 0.30], [4.0, 0.32]]
+            pelvis_bob_z:     [[0.0, 0.0], [0.34, 0.020], [0.68, -0.004], [1.02, 0.018], [1.35, 0.0], [2.15, 0.0], [2.55, -0.014], [4.0, -0.010]]
+            torso_deg:        [[0.0, 1.5], [0.70, 2.6], [1.35, 1.0], [2.15, 1.0], [2.55, 3.8], [3.40, 2.8], [4.0, 2.4]]
+            head_deg:         [[0.0, -2.0], [0.80, 3.2], [1.35, 4.2], [2.15, 4.2], [2.48, -5.0], [3.25, 4.0], [4.0, 2.5]]
+
+            # Tangan kiri (screen-right) memegang senter: bahu rapat natural, sorot menyapu gapura & kijing!
+            arm_upper_L_deg:  [[0.0, 12.0], [0.75, 18.0], [1.35, 15.0], [2.15, 15.0], [2.55, 22.0], [3.35, 26.0], [4.0, 21.0]]
+            arm_lower_L_deg:  [[0.0, 36.0], [0.75, 44.0], [1.35, 39.0], [2.15, 39.0], [2.55, 36.0], [3.35, 44.0], [4.0, 39.0]]
+
+            # Tangan kanan (screen-left, OFF-HAND): 100% terlihat natural di samping badan & refleks siaga!
+            arm_upper_R_deg:  [[0.0, -9.0], [0.68, -14.0], [1.35, -10.0], [2.15, -10.0], [2.55, -18.0], [3.40, -15.0], [4.0, -13.0]]
+            arm_lower_R_deg:  [[0.0, 12.0], [0.68, 20.0],  [1.35, 15.0],  [2.15, 15.0],  [2.55, 30.0],  [3.40, 26.0],  [4.0, 22.0]]
+
+            # Kaki kanan & kiri: paha, betis, dan telapak kaki bergerak artikulatif lalu menapak mantap
+            thigh_R_deg:      [[0.0, -8.0], [0.68, 10.0], [1.35, -3.0], [2.15, -3.0], [2.55, -5.0], [4.0, -4.0]]
+            calf_R_deg:       [[0.0, -4.0], [0.34, -14.0], [0.68, -5.0], [1.35, 2.0], [2.15, 2.0], [2.55, 4.0], [4.0, 3.0]]
+            foot_R_deg:       [[0.0, 10.0], [0.68, -5.0], [1.35, 1.0], [4.0, 1.0]]
+
+            thigh_L_deg:      [[0.0, 8.0], [0.68, -8.0], [1.02, 9.0], [1.35, 4.0], [2.15, 4.0], [2.55, 6.0], [4.0, 5.0]]
+            calf_L_deg:       [[0.0, -4.0], [0.68, -6.0], [0.98, -13.0], [1.35, -3.0], [2.15, -3.0], [2.55, -5.0], [4.0, -4.0]]
+            foot_L_deg:       [[0.0, -4.0], [0.68, 11.0], [1.35, -1.0], [4.0, -1.0]]

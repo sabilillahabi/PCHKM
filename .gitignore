@@ -31,6 +31,7 @@ assets/sound/
 # Episode generated visual assets (managed separately from main code branch)
 stories/*/characters/*/*.png
 stories/*/characters/*/*.jpg
+stories/*/characters/*/rig_anchors.json
 stories/*/characters/*/raw/
 stories/*/characters/*/parts/
 stories/*/characters/*/variants/
