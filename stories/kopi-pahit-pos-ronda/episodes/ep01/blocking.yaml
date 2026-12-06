@@ -9,6 +9,7 @@ render_profile:
   camera_fps: 24               # Kamera 3D = 24 FPS ("on ones")
   transparent_max_bounces: 28
   use_denoising: false
+  analytic_lighting: true      # Cahaya praktis analitik 3D (0% noise di Cycles CPU, tajem HD!)
 
 scenes:
   pos_ronda_malam:

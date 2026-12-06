@@ -476,19 +476,24 @@ def create_fog_plane(
     mult_op.inputs[1].default_value = float(opacity)
     nt.links.new(mult1.outputs["Value"], mult_op.inputs[0])
 
+    mult_str = nt.nodes.new("ShaderNodeMath")
+    mult_str.operation = "MULTIPLY"
+    mult_str.inputs[1].default_value = 0.72
+    nt.links.new(mult_op.outputs["Value"], mult_str.inputs[0])
+
     transp = nt.nodes.new("ShaderNodeBsdfTransparent")
     emit = nt.nodes.new("ShaderNodeEmission")
     tr, tg, tb = hex_to_linear_rgb(tint_hex)
     emit.inputs["Color"].default_value = (tr, tg, tb, 1.0)
-    emit.inputs["Strength"].default_value = 0.75
+    nt.links.new(mult_str.outputs["Value"], emit.inputs["Strength"])
 
-    mix_s = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(mult_op.outputs["Value"], mix_s.inputs["Fac"])
-    nt.links.new(transp.outputs["BSDF"], mix_s.inputs[1])
-    nt.links.new(emit.outputs["Emission"], mix_s.inputs[2])
+    # Deterministic additive mist: 0% stochastic dither even at 1 sample!
+    add_s = nt.nodes.new("ShaderNodeAddShader")
+    nt.links.new(transp.outputs["BSDF"], add_s.inputs[0])
+    nt.links.new(emit.outputs["Emission"], add_s.inputs[1])
 
     out = nt.nodes.new("ShaderNodeOutputMaterial")
-    nt.links.new(mix_s.outputs["Shader"], out.inputs["Surface"])
+    nt.links.new(add_s.outputs["Shader"], out.inputs["Surface"])
 
     obj = bpy.data.objects.new(name, mesh)
     scene.collection.objects.link(obj)
@@ -508,10 +513,31 @@ def build_stage_from_config(
     stage_cfg: dict[str, Any],
     total_frames: int,
     rig_step: int = 2,
+    analytic_lighting: bool = False,
 ) -> dict[str, bpy.types.Object]:
-    """Assemble all Z0..Z5 diorama layers, ground plane, animated foliage, and drifting fog."""
+    """Assemble all Z0..Z5 diorama layers, ground plane, animated foliage, and drifting fog.
+
+    When analytic_lighting=True, attached practical lights (swinging tungsten bulb, phone screen)
+    are tracked via parented 3D Empties and evaluated analytically in shaders (zero Cycles noise
+    even at 1-2 samples on CPU, while preserving crisp 3D parallax, shadows, and 12 FPS light motion).
+    """
     created: dict[str, bpy.types.Object] = {}
-    setup_world_and_lights(scene, stage_cfg.get("lights", {}))
+    lights_cfg = dict(stage_cfg.get("lights", {}))
+    if analytic_lighting:
+        # Use single deterministic directional moon key + clean nocturnal ambient (zero multi-light variance).
+        lights_cfg = {
+            "ambient_tint": lights_cfg.get("analytic_ambient", {"color": "#3C505C", "strength": 0.52}),
+            "horizon_backlight": {"energy": 0.0},
+            "stage_fill": {"energy": 0.0},
+            "moon_rim": {
+                "rot_deg": (lights_cfg.get("moon_rim") or {}).get("rot_deg", [50.0, 14.0, -28.0]),
+                "color": (lights_cfg.get("moon_rim") or {}).get("color", "#B4CCDC"),
+                "energy": float((lights_cfg.get("moon_rim") or {}).get("energy", 1.10)),
+                "angle_deg": 0.0,
+                "use_shadow": True,
+            },
+        }
+    setup_world_and_lights(scene, lights_cfg)
 
     # Ground plane
     gcfg = stage_cfg.get("ground")
@@ -526,6 +552,8 @@ def build_stage_from_config(
             z_height=float(gcfg.get("z_height", 0.0)),
             tilt_deg=float(gcfg.get("tilt_deg", 1.2)),
         )
+
+    analytic_sources: list[dict[str, Any]] = []
 
     # Cutout Z layers (Z0..Z5)
     for lcfg in stage_cfg.get("layers", []):
@@ -568,29 +596,42 @@ def build_stage_from_config(
         # Optional parented practical light (e.g., swinging tungsten bulb or glowing phone screen).
         al = lcfg.get("attached_light")
         if al and float(al.get("energy", 0.0)) > 0.0:
-            ltype = str(al.get("type", "POINT")).upper()
-            al_data = bpy.data.lights.new(f"{lid}_Light", type=ltype)
-            al_data.color = hex_to_linear_rgb(al.get("color", "#F5C76B"))
-            al_data.energy = float(al.get("energy", 80.0))
-            al_sh = bool(al.get("use_shadow", True))
-            al_data.use_shadow = al_sh
-            al_data.cycles.cast_shadow = al_sh
-            if ltype == "AREA":
-                al_data.shape = "DISK"
-                al_data.size = float(al.get("size", 0.65))
-            else:
-                al_data.shadow_soft_size = float(al.get("shadow_soft_size", 0.25))
-            if ltype == "SPOT":
-                al_data.spot_size = math.radians(float(al.get("spot_size_deg", 65.0)))
-                al_data.spot_blend = float(al.get("spot_blend", 0.5))
-            al_obj = bpy.data.objects.new(f"{lid}_Light", al_data)
-            scene.collection.objects.link(al_obj)
-            al_obj.parent = obj
             loff = al.get("offset", [0.0, -0.06, -0.5])
-            al_obj.location = (float(loff[0]), float(loff[1]), float(loff[2]))
-            if "rot_deg" in al:
-                al_obj.rotation_euler = tuple(math.radians(float(v)) for v in al["rot_deg"])
-            al_obj.visible_camera = False
+            if analytic_lighting:
+                em = bpy.data.objects.new(f"{lid}_AnalyticGlow", None)
+                scene.collection.objects.link(em)
+                em.parent = obj
+                em.location = (float(loff[0]), float(loff[1]), float(loff[2]))
+                en = float(al.get("energy", 80.0))
+                analytic_sources.append({
+                    "empty": em,
+                    "color": hex_to_linear_rgb(al.get("color", "#F5C668")),
+                    "strength": float(al.get("analytic_strength", 1.50 if en >= 45.0 else 0.90)),
+                    "radius": float(al.get("analytic_radius", 1.65 if en >= 45.0 else 0.72)),
+                })
+            else:
+                ltype = str(al.get("type", "POINT")).upper()
+                al_data = bpy.data.lights.new(f"{lid}_Light", type=ltype)
+                al_data.color = hex_to_linear_rgb(al.get("color", "#F5C76B"))
+                al_data.energy = float(al.get("energy", 80.0))
+                al_sh = bool(al.get("use_shadow", True))
+                al_data.use_shadow = al_sh
+                al_data.cycles.cast_shadow = al_sh
+                if ltype == "AREA":
+                    al_data.shape = "DISK"
+                    al_data.size = float(al.get("size", 0.65))
+                else:
+                    al_data.shadow_soft_size = float(al.get("shadow_soft_size", 0.25))
+                if ltype == "SPOT":
+                    al_data.spot_size = math.radians(float(al.get("spot_size_deg", 65.0)))
+                    al_data.spot_blend = float(al.get("spot_blend", 0.5))
+                al_obj = bpy.data.objects.new(f"{lid}_Light", al_data)
+                scene.collection.objects.link(al_obj)
+                al_obj.parent = obj
+                al_obj.location = (float(loff[0]), float(loff[1]), float(loff[2]))
+                if "rot_deg" in al:
+                    al_obj.rotation_euler = tuple(math.radians(float(v)) for v in al["rot_deg"])
+                al_obj.visible_camera = False
 
         # Optional 12 FPS ("on twos") gentle wind sway or timed pendulum bursts around stem/cord pivot.
         sway = lcfg.get("wind_sway")
@@ -654,4 +695,83 @@ def build_stage_from_config(
                     kp.interpolation = "CONSTANT"
         created[fid] = fobj
 
+    created["_analytic_sources"] = analytic_sources  # type: ignore[assignment]
     return created
+
+
+def apply_analytic_practical_lighting(analytic_sources: list[dict[str, Any]]) -> None:
+    """Inject zero-noise 3D inverse-square distance glow from parented practical props into all diffuse materials."""
+    if not analytic_sources:
+        return
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        if any(tok in mat.name for tok in ("Fog", "ContactShadow", "z0_sky", "CardBack", "FlashlightCone")):
+            continue
+        nt = mat.node_tree
+        diff = next((n for n in nt.nodes if n.type == "BSDF_DIFFUSE"), None)
+        if not diff or not diff.inputs["Color"].links or not diff.outputs["BSDF"].links:
+            continue
+        albedo_sock = diff.inputs["Color"].links[0].from_socket
+        target_link = diff.outputs["BSDF"].links[0]
+        target_in = target_link.to_socket
+
+        glow_sum = None
+        for src in analytic_sources:
+            tc = nt.nodes.new("ShaderNodeTexCoord")
+            tc.object = src["empty"]
+            vlen = nt.nodes.new("ShaderNodeVectorMath")
+            vlen.operation = "LENGTH"
+            nt.links.new(tc.outputs["Object"], vlen.inputs[0])
+
+            div = nt.nodes.new("ShaderNodeMath")
+            div.operation = "DIVIDE"
+            div.inputs[1].default_value = float(src["radius"])
+            nt.links.new(vlen.outputs["Value"], div.inputs[0])
+
+            sq = nt.nodes.new("ShaderNodeMath")
+            sq.operation = "MULTIPLY"
+            nt.links.new(div.outputs["Value"], sq.inputs[0])
+            nt.links.new(div.outputs["Value"], sq.inputs[1])
+
+            add1 = nt.nodes.new("ShaderNodeMath")
+            add1.operation = "ADD"
+            add1.inputs[1].default_value = 0.45
+            nt.links.new(sq.outputs["Value"], add1.inputs[0])
+
+            falloff = nt.nodes.new("ShaderNodeMath")
+            falloff.operation = "DIVIDE"
+            falloff.inputs[0].default_value = float(src["strength"])
+            nt.links.new(add1.outputs["Value"], falloff.inputs[1])
+
+            c_mul = nt.nodes.new("ShaderNodeVectorMath")
+            c_mul.operation = "SCALE"
+            c_mul.inputs[0].default_value = src["color"]
+            nt.links.new(falloff.outputs["Value"], c_mul.inputs["Scale"])
+
+            if glow_sum is None:
+                glow_sum = c_mul.outputs["Vector"]
+            else:
+                vadd = nt.nodes.new("ShaderNodeVectorMath")
+                vadd.operation = "ADD"
+                nt.links.new(glow_sum, vadd.inputs[0])
+                nt.links.new(c_mul.outputs["Vector"], vadd.inputs[1])
+                glow_sum = vadd.outputs["Vector"]
+
+        if glow_sum is not None:
+            lit_col = nt.nodes.new("ShaderNodeMix")
+            lit_col.data_type = "RGBA"
+            lit_col.blend_type = "MULTIPLY"
+            lit_col.inputs["Factor"].default_value = 1.0
+            nt.links.new(albedo_sock, lit_col.inputs[6])
+            nt.links.new(glow_sum, lit_col.inputs[7])
+
+            emit_p = nt.nodes.new("ShaderNodeEmission")
+            emit_p.inputs["Strength"].default_value = 0.65
+            nt.links.new(lit_col.outputs[2], emit_p.inputs["Color"])
+
+            add_sh = nt.nodes.new("ShaderNodeAddShader")
+            nt.links.remove(target_link)
+            nt.links.new(diff.outputs["BSDF"], add_sh.inputs[0])
+            nt.links.new(emit_p.outputs["Emission"], add_sh.inputs[1])
+            nt.links.new(add_sh.outputs["Shader"], target_in)

@@ -19,7 +19,7 @@ import bpy
 
 from engine.camera_rig import create_animated_camera, render_stage_overview
 from engine.puppet_rig import animate_puppet_12fps, build_puppet_rig
-from engine.scene_builder import build_stage_from_config, configure_cycles, reset_scene
+from engine.scene_builder import apply_analytic_practical_lighting, build_stage_from_config, configure_cycles, reset_scene
 
 
 def main() -> None:
@@ -36,6 +36,7 @@ def main() -> None:
     samples = int(job.get("samples", 24))
     res_x = int(job.get("res_x", 960))
     res_y = int(job.get("res_y", 540))
+    analytic_lighting = bool(job.get("analytic_lighting", False))
 
     scene = reset_scene()
     configure_cycles(
@@ -48,11 +49,19 @@ def main() -> None:
         res_y=res_y,
         fast_cpu_mode=bool(job.get("fast_cpu_mode", False)),
     )
+    if analytic_lighting:
+        scene.view_settings.exposure = 0.02
     scene.frame_start = 0
     scene.frame_end = total_frames - 1
 
     # 1. Build 5-6 layer diorama stage, lights, wind foliage, and fog planes.
-    build_stage_from_config(scene, job["stage"], total_frames=total_frames, rig_step=rig_step)
+    created = build_stage_from_config(
+        scene,
+        job["stage"],
+        total_frames=total_frames,
+        rig_step=rig_step,
+        analytic_lighting=analytic_lighting,
+    )
 
     # 2. Build & animate all articulated characters (12 FPS on-twos).
     for c_entry in job.get("characters", []):
@@ -61,8 +70,13 @@ def main() -> None:
         rig = build_puppet_rig(scene, anchors, c_entry)
         animate_puppet_12fps(scene, rig, c_entry.get("anim", {}), total_frames=total_frames, rig_step=rig_step)
 
+    if analytic_lighting:
+        apply_analytic_practical_lighting(created.get("_analytic_sources", []))
+
     # 3. Create native camera for requested aspect ratio (24 FPS on-ones).
     cam = create_animated_camera(scene, "MainCamera", job["camera"], total_frames=total_frames, cam_step=cam_step)
+    if samples <= 1:
+        cam.data.dof.use_dof = False
     scene.camera = cam
 
     # 4. Execute render task(s): stills, animation frame sequence, and/or overview (always LAST!).

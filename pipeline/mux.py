@@ -43,7 +43,7 @@ def mux_final_video(
 
     with tempfile.TemporaryDirectory(prefix="pchkm_mux_") as tmp:
         tmp_p = pathlib.Path(tmp)
-        vf_parts: list[str] = [f"hqdn3d=2.2:1.8:4.0:3.0,scale={tw}:{th}:flags=lanczos,unsharp=3:3:0.35:3:3:0.0"]
+        vf_parts: list[str] = [f"scale={tw}:{th}:flags=lanczos,unsharp=3:3:0.25:3:3:0.0"]
         if srt_path and srt_path.exists():
             ass_path = srt_to_ass(srt_path, tmp_p / "captions.ass", aspect=aspect)
             vf_parts.append(subtitle_burn_filter(ass_path, aspect=aspect))
