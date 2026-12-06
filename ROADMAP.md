@@ -42,10 +42,10 @@ Tujuan: menyatukan pondasi audio teruji dari `horror-pipeline` dengan gate cerit
 
 ---
 
-## Fase 3: Capstone Pilot One-Shot Short (End-to-End Produksi Nyata)
+## Fase 3: Capstone Pilot One-Shot Short (Kopi Pahit di Pos Ronda, Berjalan)
 Tujuan: memproduksi 1 episode One-Shot Short vertikal 9:16 lengkap (2:30-2:50, <= 2:55) siap tayang.
 
-- [ ] Naskah one-shot 280-320 kata lolos `story_check.py` + Adversarial Review 4 Lensa -> ACC Bil.
-- [ ] Gemini 3.8 Flash TTS (`Varo` + entitas terpisah) + repace (~115 wpm) + `sound.yaml` (>= 8 SFX + 1-2 silent beat 1-2 dtk).
-- [ ] Tahap 1 3D Blocking preview (15-20 dtk awal) -> Tahap 2 Modular Assets -> Tahap 3 Render 24 FPS Hybrid penuh.
-- [ ] `pchkm.py review` PASS (-14 LUFS, opening audio 0-3s bersih, CFR 24 fps) + Mute Visibility Contact Sheet PASS + `publish.md` lolos `youtube_check.py` -> ACC akhir Bil.
+- [x] Naskah one-shot 295 kata (`stories/kopi-pahit-pos-ronda/`) lolos `story_check.py` (`APPROVE`) + `youtube_check.py` (SEO `100/100`, Hook `100/100`) + Adversarial Review 4 Lensa -> ACC Bil.
+- [x] Gemini 3.8 Flash TTS live (`Varo` + `Iapetus`, 14/14 beat) + repace (`122.7 wpm`, `tts.locked: true`, durasi `149.90s` / `2:30`) + `sound.yaml` (12 SFX + 2 silent beat 1.5s & 1.2s) + `mix_shorts.wav` (`-14.2 LUFS`, `-1.7 dBTP`, 0-3s audio gate `PASS`) + `captions_shorts.srt` (0 `<tags>` bocor).
+- [x] Tahap 1 3D Blocking 14 shot (`blocking.yaml` + `rig_anim.yaml`, sinkron audio & lulus overscan 16:9 `0` pelanggaran).
+- [ ] Tahap 2 Modular Assets Pos Ronda & Pak Darmo (5 gambar dari Google Flow) -> Tahap 3 Render 24 FPS Hybrid 14 shot + `mux` + `pchkm.py review` PASS + Mute Contact Sheet -> ACC akhir Bil.

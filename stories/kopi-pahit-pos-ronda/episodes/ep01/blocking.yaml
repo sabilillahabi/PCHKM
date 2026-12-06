@@ -1,0 +1,215 @@
+# Tahap 1: 3D Blocking 14 shot Kopi Pahit di Pos Ronda (durasi sinkron 100% ke audio TTS Varo + Iapetus nyata!).
+# Seluruh layer latar Z0..Z2 memenuhi aturan overscan >= 1.25x frustum 16:9 dari frame 0.
+# Asset mentah Z2/Z3/Z5/props di-generate lewat Google Flow dari prompts_modular.md lalu dipotong via pchkm.py.
+
+episode: 1
+render_profile:
+  fps: 24
+  rig_fps: 12                  # Rig, ekspresi, daun, bohlam ayun, kentongan = 12 FPS ("on twos")
+  camera_fps: 24               # Kamera 3D = 24 FPS ("on ones")
+  transparent_max_bounces: 28
+  use_denoising: false
+
+scenes:
+  pos_ronda_malam:
+    lights:
+      ambient_tint:      {color: "#151D22", strength: 0.24}
+      horizon_backlight: {pos: [0.0, 12.2, 3.2], size_x: 13.0, size_y: 5.0, color: "#DFD3B0", energy: 450.0}
+      moon_rim:          {rot_deg: [50.0, 14.0, -28.0], color: "#8BA6B8", energy: 1.05, angle_deg: 10.0}
+      stage_fill:        {pos: [-1.4, -2.6, 3.1], size_x: 8.5, size_y: 4.2, color: "#849AA8", energy: 170.0}
+
+    ground:
+      asset: assets/diorama/z4_ground.png
+      width_m: 18.0
+      depth_m: 15.5
+      center_y: 5.4
+      z_height: 0.0
+      tilt_deg: 0.8
+
+    layers:
+      - id: z0_sky_clouds
+        asset: assets/diorama/z0_sky_clouds.png
+        pos: [0.0, 14.0, -1.35]
+        width_m: 26.5
+        height_m: 14.9
+        pivot_uv: [0.5, 0.0]
+        is_sky_backdrop: true
+        emission_strength: 1.06
+        cast_shadow: false
+
+      - id: z1_horizon_hills
+        asset: assets/diorama/z1_horizon_hills.png
+        pos: [0.0, 10.6, -0.35]
+        width_m: 21.5
+        height_m: 8.2
+        pivot_uv: [0.5, 0.0]
+        night_tint: "#283336"
+        tint_factor: 0.20
+        value_scale: 0.94
+        rim_boost: 0.26
+        cast_shadow: false
+
+      - id: z2_sawah_bambu
+        asset: assets/diorama/pos_z2_sawah_bambu.png
+        pos: [0.0, 7.3, -0.06]
+        width_m: 16.0
+        height_m: 5.2
+        pivot_uv: [0.5, 0.0]
+        night_tint: "#1D282C"
+        tint_factor: 0.22
+        value_scale: 0.88
+        cardstock_mm: 4.0
+
+      - id: z3_pos_ronda_main
+        asset: assets/diorama/pos_z3_pos_ronda_main.png
+        pos: [0.0, 4.2, -0.04]
+        width_m: 8.4
+        height_m: 4.1
+        pivot_uv: [0.5, 0.0]
+        night_tint: "#1A2226"
+        tint_factor: 0.18
+        value_scale: 0.92
+        cardstock_mm: 4.0
+
+      - id: z5_fg_bamboo_top_left
+        asset: assets/foliage/bamboo_branch_L.png
+        pos: [-2.85, -0.25, 3.45]
+        width_m: 2.45
+        height_m: 1.75
+        pivot_uv: [0.05, 0.88]
+        night_tint: "#12191C"
+        tint_factor: 0.30
+        value_scale: 0.72
+        cardstock_mm: 3.0
+        wind_sway: {amplitude_deg: 2.3, period_sec: 3.5, phase_rad: 0.0}
+
+      - id: z5_fg_banana_top_right
+        asset: assets/foliage/banana_frond_R.png
+        pos: [2.95, -0.30, 3.40]
+        width_m: 2.65
+        height_m: 1.50
+        pivot_uv: [0.95, 0.88]
+        night_tint: "#12191C"
+        tint_factor: 0.30
+        value_scale: 0.72
+        cardstock_mm: 3.0
+        wind_sway: {amplitude_deg: 2.6, period_sec: 3.2, phase_rad: 1.2}
+
+    fog_planes:
+      - {id: fog_horizon_amber, z_depth_y: 8.9, width_m: 22.0, height_m: 5.2, z_center: 2.55, tint: "#D9CCA6", opacity: 0.28, drift_x: 0.16}
+      - {id: fog_mid_slate,     z_depth_y: 5.8, width_m: 15.0, height_m: 3.8, z_center: 1.85, tint: "#8EA0A4", opacity: 0.14, drift_x: -0.14}
+      - {id: fog_ground_near,   z_depth_y: 3.0, width_m: 12.0, height_m: 2.4, z_center: 1.20, tint: "#798D92", opacity: 0.10, drift_x: 0.10}
+
+# 14 shot sinkron persis dengan durasi repace TTS (total 149.90s = 2:29.90).
+shots:
+  - id: s01_hook_mug
+    scene: pos_ronda_malam
+    beats: [b001]
+    duration_sec: 10.40
+    cameras:
+      landscape_16x9: {lens_mm: 45.0, start_pos: [-0.20, -2.55, 1.24], end_pos: [0.05, -2.10, 1.26], start_look_at: [0.0, 2.1, 1.15], end_look_at: [0.05, 2.1, 1.18], focus_pos: [0.0, 1.9, 1.15]}
+      portrait_9x16:  {lens_mm: 40.0, start_pos: [-0.25, -2.85, 1.24], end_pos: [-0.05, -2.35, 1.26], start_look_at: [-0.05, 2.0, 1.18], end_look_at: [0.0, 2.0, 1.20], focus_pos: [0.0, 1.9, 1.18]}
+
+  - id: s02_pos_ronda_wide
+    scene: pos_ronda_malam
+    beats: [b002]
+    duration_sec: 10.53
+    cameras:
+      landscape_16x9: {lens_mm: 40.0, start_pos: [0.0, -3.10, 1.34], end_pos: [0.22, -2.75, 1.36], start_look_at: [0.15, 2.4, 1.38], end_look_at: [0.35, 2.5, 1.40], focus_pos: [0.2, 2.1, 1.25]}
+      portrait_9x16:  {lens_mm: 35.0, start_pos: [-0.15, -3.65, 1.30], end_pos: [0.15, -3.25, 1.34], start_look_at: [0.10, 2.2, 1.32], end_look_at: [0.30, 2.3, 1.36], focus_pos: [0.2, 2.1, 1.25]}
+
+  - id: s03_kentongan_bulb
+    scene: pos_ronda_malam
+    beats: [b003]
+    duration_sec: 14.23
+    cameras:
+      landscape_16x9: {lens_mm: 46.0, start_pos: [0.55, -2.70, 1.18], end_pos: [0.68, -2.30, 1.36], start_look_at: [0.75, 2.3, 1.48], end_look_at: [0.75, 2.3, 1.56], focus_pos: [0.75, 2.2, 1.45]}
+      portrait_9x16:  {lens_mm: 42.0, start_pos: [0.55, -3.05, 1.16], end_pos: [0.68, -2.65, 1.34], start_look_at: [0.72, 2.2, 1.44], end_look_at: [0.72, 2.2, 1.52], focus_pos: [0.75, 2.2, 1.45]}
+
+  - id: s04_steam_clue
+    scene: pos_ronda_malam
+    beats: [b004]
+    duration_sec: 14.94
+    cameras:
+      landscape_16x9: {lens_mm: 48.0, start_pos: [-0.35, -2.45, 1.22], end_pos: [0.35, -2.35, 1.30], start_look_at: [-0.20, 2.0, 1.22], end_look_at: [0.55, 2.1, 1.36], focus_pos: [0.0, 2.0, 1.25]}
+      portrait_9x16:  {lens_mm: 42.0, start_pos: [-0.45, -2.75, 1.22], end_pos: [0.45, -2.65, 1.32], start_look_at: [-0.30, 2.0, 1.22], end_look_at: [0.58, 2.1, 1.36], focus_pos: [0.0, 2.0, 1.25]}
+
+  - id: s05_darmo_offer
+    scene: pos_ronda_malam
+    beats: [b005]
+    duration_sec: 7.01
+    cameras:
+      landscape_16x9: {lens_mm: 55.0, start_pos: [0.55, -2.15, 1.36], end_pos: [0.62, -1.85, 1.38], start_look_at: [0.72, 2.1, 1.40], end_look_at: [0.72, 2.1, 1.42], focus_pos: [0.72, 2.1, 1.40]}
+      portrait_9x16:  {lens_mm: 48.0, start_pos: [0.55, -2.45, 1.34], end_pos: [0.62, -2.10, 1.36], start_look_at: [0.72, 2.1, 1.38], end_look_at: [0.72, 2.1, 1.40], focus_pos: [0.72, 2.1, 1.40]}
+
+  - id: s06_phone_buzz
+    scene: pos_ronda_malam
+    beats: [b006]
+    duration_sec: 10.23
+    cameras:
+      landscape_16x9: {lens_mm: 50.0, start_pos: [-0.50, -2.35, 1.26], end_pos: [-0.58, -1.95, 1.20], start_look_at: [-0.55, 1.9, 1.24], end_look_at: [-0.55, 1.9, 1.18], focus_pos: [-0.55, 1.85, 1.22]}
+      portrait_9x16:  {lens_mm: 44.0, start_pos: [-0.50, -2.65, 1.24], end_pos: [-0.58, -2.20, 1.18], start_look_at: [-0.55, 1.9, 1.22], end_look_at: [-0.55, 1.9, 1.16], focus_pos: [-0.55, 1.85, 1.22]}
+
+  - id: s07_keranda_photo
+    scene: pos_ronda_malam
+    beats: [b007]
+    duration_sec: 15.16
+    cameras:
+      landscape_16x9: {lens_mm: 58.0, start_pos: [-0.58, -1.75, 1.24], end_pos: [-0.55, -1.45, 1.28], start_look_at: [-0.52, 1.85, 1.20], end_look_at: [-0.52, 1.85, 1.26], focus_pos: [-0.52, 1.85, 1.22]}
+      portrait_9x16:  {lens_mm: 50.0, start_pos: [-0.58, -2.05, 1.24], end_pos: [-0.55, -1.70, 1.28], start_look_at: [-0.52, 1.85, 1.20], end_look_at: [-0.52, 1.85, 1.26], focus_pos: [-0.52, 1.85, 1.22]}
+
+  - id: s08_dead_silence
+    scene: pos_ronda_malam
+    beats: [b008]
+    duration_sec: 9.41
+    cameras:
+      landscape_16x9: {lens_mm: 42.0, start_pos: [0.05, -2.95, 1.38], end_pos: [0.05, -2.85, 1.40], start_look_at: [0.10, 2.3, 1.48], end_look_at: [0.10, 2.3, 1.50], focus_pos: [0.10, 2.1, 1.40]}
+      portrait_9x16:  {lens_mm: 36.0, start_pos: [0.05, -3.35, 1.36], end_pos: [0.05, -3.20, 1.38], start_look_at: [0.10, 2.2, 1.46], end_look_at: [0.10, 2.2, 1.48], focus_pos: [0.10, 2.1, 1.40]}
+
+  - id: s09_darmo_no_turn
+    scene: pos_ronda_malam
+    beats: [b009]
+    duration_sec: 8.14
+    cameras:
+      landscape_16x9: {lens_mm: 56.0, start_pos: [0.42, -2.10, 1.36], end_pos: [0.58, -1.65, 1.40], start_look_at: [0.74, 2.1, 1.42], end_look_at: [0.74, 2.1, 1.44], focus_pos: [0.74, 2.1, 1.42]}
+      portrait_9x16:  {lens_mm: 48.0, start_pos: [0.42, -2.40, 1.34], end_pos: [0.58, -1.90, 1.38], start_look_at: [0.74, 2.1, 1.40], end_look_at: [0.74, 2.1, 1.42], focus_pos: [0.74, 2.1, 1.42]}
+
+  - id: s10_bayu_freeze
+    scene: pos_ronda_malam
+    beats: [b010]
+    duration_sec: 9.17
+    cameras:
+      landscape_16x9: {lens_mm: 58.0, start_pos: [-0.55, -1.85, 1.40], end_pos: [-0.55, -1.55, 1.42], start_look_at: [-0.55, 1.85, 1.42], end_look_at: [-0.55, 1.85, 1.44], focus_pos: [-0.55, 1.85, 1.42]}
+      portrait_9x16:  {lens_mm: 50.0, start_pos: [-0.55, -2.15, 1.38], end_pos: [-0.55, -1.80, 1.40], start_look_at: [-0.55, 1.85, 1.40], end_look_at: [-0.55, 1.85, 1.42], focus_pos: [-0.55, 1.85, 1.42]}
+
+  - id: s11_gelas_reveal
+    scene: pos_ronda_malam
+    beats: [b011]
+    duration_sec: 14.09
+    cameras:
+      landscape_16x9: {lens_mm: 62.0, start_pos: [-0.15, -1.65, 1.48], end_pos: [-0.12, -1.25, 1.42], start_look_at: [-0.10, 1.85, 0.92], end_look_at: [-0.10, 1.85, 0.90], focus_pos: [-0.10, 1.85, 0.92]}
+      portrait_9x16:  {lens_mm: 54.0, start_pos: [-0.15, -1.95, 1.46], end_pos: [-0.12, -1.50, 1.40], start_look_at: [-0.10, 1.85, 0.92], end_look_at: [-0.10, 1.85, 0.90], focus_pos: [-0.10, 1.85, 0.92]}
+
+  - id: s12_empty_bench
+    scene: pos_ronda_malam
+    beats: [b012]
+    duration_sec: 10.95
+    cameras:
+      landscape_16x9: {lens_mm: 44.0, start_pos: [-0.10, -2.75, 1.30], end_pos: [0.55, -2.25, 1.24], start_look_at: [0.35, 2.2, 1.22], end_look_at: [0.78, 2.2, 1.14], focus_pos: [0.75, 2.15, 1.15]}
+      portrait_9x16:  {lens_mm: 38.0, start_pos: [-0.10, -3.15, 1.28], end_pos: [0.55, -2.55, 1.22], start_look_at: [0.35, 2.2, 1.20], end_look_at: [0.78, 2.2, 1.12], focus_pos: [0.75, 2.15, 1.15]}
+
+  - id: s13_neck_chill
+    scene: pos_ronda_malam
+    beats: [b013]
+    duration_sec: 9.10
+    cameras:
+      landscape_16x9: {lens_mm: 58.0, start_pos: [-0.42, -1.85, 1.40], end_pos: [-0.48, -1.50, 1.43], start_look_at: [-0.55, 1.85, 1.44], end_look_at: [-0.60, 1.95, 1.46], focus_pos: [-0.55, 1.85, 1.44]}
+      portrait_9x16:  {lens_mm: 50.0, start_pos: [-0.42, -2.15, 1.38], end_pos: [-0.48, -1.75, 1.42], start_look_at: [-0.55, 1.85, 1.42], end_look_at: [-0.60, 1.95, 1.44], focus_pos: [-0.55, 1.85, 1.44]}
+
+  - id: s14_final_whisper
+    scene: pos_ronda_malam
+    beats: [b014]
+    duration_sec: 6.56
+    cameras:
+      landscape_16x9: {lens_mm: 64.0, start_pos: [-0.48, -1.55, 1.43], end_pos: [-0.50, -1.30, 1.45], start_look_at: [-0.58, 1.90, 1.46], end_look_at: [-0.62, 1.95, 1.48], focus_pos: [-0.58, 1.90, 1.46]}
+      portrait_9x16:  {lens_mm: 56.0, start_pos: [-0.48, -1.80, 1.42], end_pos: [-0.50, -1.52, 1.44], start_look_at: [-0.58, 1.90, 1.44], end_look_at: [-0.62, 1.95, 1.46], focus_pos: [-0.58, 1.90, 1.46]}

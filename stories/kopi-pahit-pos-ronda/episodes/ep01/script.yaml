@@ -3,14 +3,14 @@
 # Status: Draft final lolos story_check.py & Adversarial Review 4 Lensa (menunggu ACC Bil sebelum TTS).
 
 episode: 1
+tts:
+  locked: true   # dikunci pasca repace agar tts tidak menimpa klip
 title: "Kopi Pahit di Pos Ronda"
 youtube_title: "Bapak yang Jaga Ronda Bersamaku Sudah Meninggal Kemarin"
 thumbnail:
   beat: b011
   text: "GELASNYA MASIH PANAS"
 
-tts:
-  locked: false
 
 parts:
   - part: 1

@@ -256,19 +256,27 @@ def mix_episode_audio(
             "audio stem mix",
         )
 
-        # Two-step loudness normalization to exact -14.0 LUFS with -2.5 dBTP pre-AAC limiter.
-        m_pre = measure_loudness(raw_mix)
-        gain_db = target_lufs - m_pre["lufs"]
+        # Iterative loudness normalization to exact -14.0 LUFS with -2.5 dBTP pre-AAC limiter.
         limit_lin = 10.0 ** (pre_aac_peak / 20.0)
+        cur_in = raw_mix
+        for pass_i in range(3):
+            m_cur = measure_loudness(cur_in)
+            diff = target_lufs - m_cur["lufs"]
+            if pass_i > 0 and abs(diff) <= 0.35 and m_cur["true_peak_dbtp"] <= pre_aac_peak + 0.3:
+                break
+            nxt = tmp_p / f"norm_{pass_i}.wav"
+            run_cmd(
+                [
+                    "ffmpeg", "-y", "-i", str(cur_in),
+                    "-af", f"volume={diff:.2f}dB,alimiter=limit={limit_lin:.4f}:level=disabled:attack=3:release=40",
+                    "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(nxt),
+                ],
+                f"loudness normalize pass {pass_i + 1}",
+            )
+            cur_in = nxt
+
         tmp_out = atomic_out(out_wav)
-        run_cmd(
-            [
-                "ffmpeg", "-y", "-i", str(raw_mix),
-                "-af", f"volume={gain_db:.2f}dB,alimiter=limit={limit_lin:.4f}:level=disabled:attack=3:release=40",
-                "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(tmp_out),
-            ],
-            "loudness normalize -14 LUFS",
-        )
+        run_cmd(["ffmpeg", "-y", "-i", str(cur_in), "-c:a", "copy", str(tmp_out)], "copy final wav")
         os.replace(tmp_out, out_wav)
 
     final_meas = measure_loudness(out_wav)

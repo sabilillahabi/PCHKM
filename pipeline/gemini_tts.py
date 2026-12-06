@@ -345,7 +345,17 @@ def synthesize_episode(
 
     ring = KeyRing(gemini_api_keys())
     try:
-        voices = fetch_live_voices(ring.key, ep.cache_dir / "gemini_voices.json")
+        voices = None
+        last_err: Exception | None = None
+        while True:
+            try:
+                voices = fetch_live_voices(ring.key, ep.cache_dir / "gemini_voices.json")
+                break
+            except PipelineError as exc:
+                last_err = exc
+                if not ring.next():
+                    raise PipelineError(f"Gagal mengambil katalog voice dengan semua key ({len(ring.keys)}): {exc}") from None
+        assert voices is not None
         verify_voices_against_catalog(ep, voices)
 
         raw_dir.mkdir(parents=True, exist_ok=True)
@@ -358,10 +368,13 @@ def synthesize_episode(
                 try:
                     synth_request(client, job["payload"], job["raw"])
                     break
-                except DailyQuotaError:
-                    if not ring.next():
-                        raise PipelineError("Semua GEMINI_API_KEY di KeyRing mencapai kuota harian.")
-                    client = _make_genai_client(ring.key)
+                except (DailyQuotaError, PipelineError) as exc:
+                    msg = str(exc)
+                    rotatable = isinstance(exc, DailyQuotaError) or bool(re.search(r"\b(400|401|403|429)\b", msg))
+                    if rotatable and ring.next():
+                        client = _make_genai_client(ring.key)
+                        continue
+                    raise PipelineError(msg) from None
             apply_perspective_effect(job["raw"], job["fin"], ep.speaker_effect(job["beat"]))
             cache_meta[job["beat"].key] = job["sig"]
             meta_path.write_text(json.dumps(cache_meta, indent=2), encoding="utf-8")

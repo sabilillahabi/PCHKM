@@ -1,0 +1,76 @@
+# Tahap 3: Animasi rig karakter 12 FPS ("on twos") untuk Kopi Pahit di Pos Ronda (14 shot).
+# Kedua tangan Bayu & Pak Darmo selalu terlihat alami (aturan off-hand RULES.md 2.2).
+
+episode: 1
+rig_fps: 12
+
+shots:
+  s01_hook_mug:
+    characters:
+      - name: bayu
+        anchors: characters/bayu/rig_anchors.json
+        pos: [-0.55, 1.85, 0.0]
+        flashlight_on: false
+        atmospheric_match: {night_tint: "#192328", tint_factor: 0.22, value_scale: 0.86, rim_boost: 0.30, ground_contact_shadow: true}
+        anim:
+          blink_windows: [[2.4, 2.55], [7.2, 7.35]]
+          tense_after_sec: 6.5
+      - name: pak_darmo
+        anchors: characters/pak_darmo/rig_anchors.json
+        pos: [0.75, 2.10, 0.0]
+        flashlight_on: false
+        atmospheric_match: {night_tint: "#172025", tint_factor: 0.26, value_scale: 0.82, rim_boost: 0.24, ground_contact_shadow: true}
+        anim:
+          blink_windows: []      # Pak Darmo tidak pernah berkedip (detail janggal halus!)
+          tense_after_sec: 99.0
+
+  s02_pos_ronda_wide:
+    characters:
+      - name: bayu
+        anchors: characters/bayu/rig_anchors.json
+        pos: [-0.55, 1.85, 0.0]
+        flashlight_on: false
+        anim: {blink_windows: [[3.1, 3.25]], tense_after_sec: 99.0}
+      - name: pak_darmo
+        anchors: characters/pak_darmo/rig_anchors.json
+        pos: [0.75, 2.10, 0.0]
+        flashlight_on: false
+        anim: {blink_windows: [], tense_after_sec: 99.0}
+
+  s08_dead_silence:
+    characters:
+      - name: bayu
+        anchors: characters/bayu/rig_anchors.json
+        pos: [-0.55, 1.85, 0.0]
+        flashlight_on: false
+        anim:
+          blink_windows: []      # Micro-hold membeku saat sawah & bohlam mati total
+          tense_after_sec: 0.0
+      - name: pak_darmo
+        anchors: characters/pak_darmo/rig_anchors.json
+        pos: [0.75, 2.10, 0.0]
+        flashlight_on: false
+        anim: {blink_windows: [], tense_after_sec: 99.0}
+
+  s12_empty_bench:
+    characters:
+      - name: bayu
+        anchors: characters/bayu/rig_anchors.json
+        pos: [-0.55, 1.85, 0.0]
+        flashlight_on: false
+        anim: {blink_windows: [[1.2, 1.35]], tense_after_sec: 0.0}
+      # Pak Darmo sudah LENYAP dari bangku bambu!
+
+  s14_final_whisper:
+    characters:
+      - name: bayu
+        anchors: characters/bayu/rig_anchors.json
+        pos: [-0.55, 1.85, 0.0]
+        flashlight_on: false
+        anim: {blink_windows: [], tense_after_sec: 0.0}
+      - name: pak_darmo
+        anchors: characters/pak_darmo/rig_anchors.json
+        pos: [-0.78, 2.02, 0.02]   # Muncul tepat di belakang bahu kiri Bayu!
+        flashlight_on: false
+        atmospheric_match: {night_tint: "#10161A", tint_factor: 0.45, value_scale: 0.62, rim_boost: 0.15, ground_contact_shadow: false}
+        anim: {blink_windows: [], tense_after_sec: 99.0}
