@@ -1,0 +1,86 @@
+# Capstone Pilot Episode 1 PCHKM: Kopi Pahit di Pos Ronda (One-Shot Short 9:16).
+title: "Kopi Pahit di Pos Ronda"
+slug: kopi-pahit-pos-ronda
+format: oneshot
+hashtag: "#KopiPahitPosRonda"
+language: id
+channel: kemenyan-malam
+
+style_reference: assets/style_refs/ref_graveyard_couple.jpg
+style_block: >-
+  Dark semi-realistic digital painting fused with tactile 3D layered papercraft cardstock diorama,
+  dense richly layered matte painted heavy cardstock scenery with scalloped layered paper clouds and
+  crisp cut-paper edges, muted desaturated nocturnal charcoal-slate and olive-moss palette backlit
+  by pale misty amber horizon glow, soft physical paper cast shadows, cinematic fog. Rural Central
+  Java, Indonesia; authentic weathered bamboo-and-wood village guard post (pos ronda), misty rice
+  fields, dense bamboo groves, hanging wooden kentongan, and dim warm swaying tungsten bulb.
+  Full-bleed edge-to-edge scene viewed from inside the world, wide horizontal 16:9 overscan,
+  no outer frame, no border, no wooden frame, no puppet rods, no sticks, no readable text.
+
+style_block_parts: >-
+  Dark semi-realistic digital painting with matte painted cardstock paper texture matching the
+  locked reference palette, realistic serious Indonesian adult human proportions and facial anatomy
+  (not cute cartoon, not dot eyes, not wayang silhouette), crisp cut-paper silhouette edges, smoothly
+  rounded overlapping joint ends (rounded neck, full natural shoulders, elbow, wrist, hip, knee, and
+  ankle caps so joints never leave gaps or look pasted when bent), flat even studio lighting with
+  zero cast shadow onto the backdrop. Isolated cleanly on a pure solid flat white background
+  (#FFFFFF) with wide generous empty spacing between separate parts, zero overlap, no rods, no
+  sticks, no labels, no text.
+
+negative_block: >-
+  cute cartoon, chibi, anime, dot eyes, button eyes, wayang kulit silhouette, sharp pointy wayang
+  nose, wooden puppet rods, tuding, sticks, strings, wooden diorama box frame, outer border,
+  shadowbox frame, glossy 3D plastic, European architecture, readable text, watermark, gore.
+
+render:
+  engine: blender-bpy-25d-papercraft
+  fps: 24
+  mode: hybrid_12rig_24cam
+  cfr: true
+
+tts_engine: gemini-3.8-flash-tts
+gemini_language: id-ID
+gemini_pace: "Tempo tenang, mengalir alami sekitar 115 wpm, tidak terburu-buru namun tidak terseret."
+
+gemini_voices:
+  narrator:
+    # LOCKED oleh Bil: narator pria Kemenyan Malam = Varo.
+    voice: Varo
+    style: "Pencerita horor laki-laki Indonesia, suara rendah intim seperti bercerita pelan di malam hari, tenang namun menyimpan ketegangan tertahan, artikulasi jelas."
+  pak_darmo:
+    voice: Iapetus
+    style: "Bapak desa Jawa usia 55 tahun, suara rendah agak serak, nada sopan namun datar dan janggal, sedikit logat Jawa tipis alami."
+
+characters:
+  - name: bayu
+    display_name: "Aku / Bayu (narator)"
+    character_block: >-
+      Young Javanese Indonesian man, 25 years old, realistic lean adult proportions, short neat
+      black hair, faint thin mustache stubble, tense tired eyes, wearing a faded dark charcoal-navy
+      open flannel shirt with full shoulders and untucked hem covering the hips over a muted dark
+      grey t-shirt, dark olive-charcoal trousers, and worn muddy dark boots.
+    turnaround: characters/bayu/turnaround.png
+    parts_sheets:
+      upper: characters/bayu/parts_upper.png
+      lower: characters/bayu/parts_lower.png
+    variants:
+      hand_phone_R: characters/bayu/variants/hand_phone_R.png
+      sitting_legs: characters/bayu/variants/sitting_legs.png
+      closeup_head: characters/bayu/variants/closeup_head/
+    rig_anchors: characters/bayu/rig_anchors.json
+    effect: none
+
+  - name: pak_darmo
+    display_name: "Pak Darmo"
+    character_block: >-
+      Middle-aged Javanese village man around 55 years old, realistic gaunt weathered face, tired
+      hollow eyes, short greying black hair, wearing a faded muted dark brown batik shirt, worn
+      dark olive checkered sarung wrapped around shoulders and waist, dark sandals.
+    turnaround: characters/pak_darmo/turnaround.png
+    parts_sheets:
+      upper: characters/pak_darmo/parts_upper.png
+      lower: characters/pak_darmo/parts_lower.png
+    variants:
+      hand_kentongan_stick: characters/pak_darmo/variants/hand_kentongan_stick.png
+    rig_anchors: characters/pak_darmo/rig_anchors.json
+    effect: none

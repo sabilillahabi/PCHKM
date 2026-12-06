@@ -1,0 +1,101 @@
+# Kopi Pahit di Pos Ronda - Episode 1 (Capstone Pilot One-Shot Short 9:16)
+# Target: 280-320 kata (~2:35-2:48 di ~115 wpm, batas keras <= 2:55).
+# Status: Draft final lolos story_check.py & Adversarial Review 4 Lensa (menunggu ACC Bil sebelum TTS).
+
+episode: 1
+title: "Kopi Pahit di Pos Ronda"
+youtube_title: "Bapak yang Jaga Ronda Bersamaku Sudah Meninggal Kemarin"
+thumbnail:
+  beat: b011
+  text: "GELASNYA MASIH PANAS"
+
+tts:
+  locked: false
+
+parts:
+  - part: 1
+    title: "Kopi Pahit di Pos Ronda"
+    beats:
+      - id: b001
+        speaker: narrator
+        shot: s01_hook_mug
+        pause_after: 0.35
+        text: "Tengah malam di pos ronda, Pak Darmo menyodorkan kopi pahit hangat, tepat saat pesan masuk mengabarkan dia sudah dikubur siang tadi."
+
+      - id: b002
+        speaker: narrator
+        shot: s02_pos_ronda_wide
+        pause_after: 0.35
+        text: "Aku sempat mengira grup RT salah ketik nama. Orang yang disebut meninggal itu masih duduk dua meter dariku, menghadap sawah sambil memeluk sarung kotak-kotaknya."
+
+      - id: b003
+        speaker: narrator
+        shot: s03_kentongan_bulb
+        pause_after: 0.35
+        text: "Tangannya memukul kentongan kayu tiga kali pelan. Setiap kali bohlam kuning di atas pos berayun tertiup angin, bayangan tiang bambu melintas melewati wajahnya yang diam."
+
+      - id: b004
+        speaker: narrator
+        shot: s04_steam_clue
+        pause_after: 0.40
+        text: "Udara pinggir sawah dingin sekali sampai napasku sendiri keluar uap putih. Anehnya, kopi hitam di gelas belimbing depanku mengepul tebal, sedangkan dari mulut Pak Darmo sama sekali kosong."
+
+      - id: b005
+        speaker: pak_darmo
+        shot: s05_darmo_offer
+        pause_after: 0.45
+        text: "Diminum dulu, Mas. Keburu dingin. Tadi sore aku yang nyeduh sendiri sebelum berangkat."
+
+      - id: b006
+        speaker: narrator
+        shot: s06_phone_buzz
+        pause_after: 0.35
+        text: "Suaranya terdengar datar, seperti keluar dari ruang sempit. Belum sempat aku mengangkat gelas, HP di saku jaketku bergetar dua kali."
+
+      - id: b007
+        speaker: narrator
+        shot: s07_keranda_photo
+        pause_after: 0.40
+        text: "Layar putihnya menerangi telapak tanganku. Ada foto keranda hijau di teras rumah Pak Darmo, lengkap dengan kursi plastik dan papan nama bertuliskan wafat pukul delapan pagi."
+
+      - id: b008
+        speaker: narrator
+        shot: s08_dead_silence
+        pause_after: 0.45
+        text: "<breath> Jangkrik di pematang sawah mendadak sunyi. Bohlam kuning di atas kepalaku berhenti berayun, dan bunyi kentongan di ujung bangku ikut mati."
+
+      - id: b009
+        speaker: pak_darmo
+        shot: s09_darmo_no_turn
+        pause_after: 0.45
+        text: "<short pause> Kenapa kopinya belum diminum, Mas? Tadi di pemakaman kamu juga cuma berdiri di depan gapura."
+
+      - id: b010
+        speaker: narrator
+        shot: s10_bayu_freeze
+        pause_after: 0.35
+        text: "Aku tidak pernah memberi tahu siapa pun bahwa aku datang telat ke makam siang tadi, apalagi berdiri sendirian di luar gapura batu."
+
+      - id: b011
+        speaker: narrator
+        shot: s11_gelas_reveal
+        pause_after: 0.40
+        text: "Perlahan aku menunduk menatap gelas belimbing di atas meja kayu. Cairan yang masih mengepul di dalamnya keruh kecokelatan, dengan dua kuntum kembang kantil basah mengambang di tepi gelas."
+
+      - id: b012
+        speaker: narrator
+        shot: s12_empty_bench
+        pause_after: 0.45
+        text: "<gasp> Bau tanah galian langsung naik ke hidungku. Ketika aku mendongak ke ujung bangku bambu, Pak Darmo sudah lenyap, menyisakan jejak tanah merah basah."
+
+      - id: b013
+        speaker: narrator
+        shot: s13_neck_chill
+        pause_after: 0.35
+        text: "Tiba-tiba udara dingin menyentuh tengkukku dari belakang, tepat di samping tiang tempat kentongan kayu tadi tergantung."
+
+      - id: b014
+        speaker: pak_darmo
+        shot: s14_final_whisper
+        pause_after: 0.60
+        text: "<short pause> Kalau tidak mau minum di sini, nanti aku antar ke depan pintu rumahmu."

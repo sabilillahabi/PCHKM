@@ -1,0 +1,85 @@
+# Manifest lisensi aset suara Kopi Pahit di Pos Ronda (Pixabay bebas atribusi; DILARANG CC BY-SA).
+assets:
+  - id: bgm_dark_ambient_drone
+    kind: music
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Drone sub-bass malam desa gelap dan tipis, tanpa melodi mencolok."
+
+  - id: amb_night_ricefield
+    kind: ambience
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Suara jangkrik sawah, katak jauh, dan angin malam pelan."
+
+  - id: sfx_glass_table
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Gelas belimbing ditaruh pelan di atas meja kayu."
+
+  - id: sfx_phone_vibrate_once
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Getar pendek ponsel di atas kayu/saku."
+
+  - id: sfx_phone_vibrate_double
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Getar dua kali pesan foto masuk ke ponsel."
+
+  - id: sfx_kentongan_triple
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Tiga ketukan kentongan kayu ronda pelan berjarak."
+
+  - id: sfx_kentongan_single
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Satu ketukan kentongan kayu pelan dan dekat di akhir episode."
+
+  - id: sfx_bulb_creak
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Derit lembut kabel/besi lampu gantung berayun tertiup angin."
+
+  - id: sfx_wind_cold_gust
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Hembusan angin dingin tipis melintasi rumpun bambu."
+
+  - id: sfx_bamboo_creak
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Derit bangku bambu saat berat badan bergeser."
+
+  - id: sfx_hit_low
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Sub-bass rendah halus saat bukti foto keranda muncul."
+
+  - id: sfx_hit_reveal
+    kind: sfx
+    source: pixabay
+    license: Pixabay Content License (no attribution required)
+    url: ""
+    notes: "Hantaman scare tajam saat melihat kembang kantil & bangku kosong."

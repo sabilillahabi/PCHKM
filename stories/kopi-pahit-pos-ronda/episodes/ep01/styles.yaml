@@ -1,0 +1,40 @@
+# Arahan akting ekspresif Gemini 3.8 Flash TTS (`speech_metadata.style`) untuk Kopi Pahit di Pos Ronda.
+# Ekspresi emosional dioptimalkan hampir di setiap beat agar hidup; baris `slow: true` dibatasi ketat <= 3!
+
+beats:
+  b001:
+    slow: false
+    style: "Suara rendah langsung mengunci perhatian, tenang tapi menyimpan kejanggalan yang baru dialami."
+  b002:
+    slow: false
+    style: "Nada rasional agak bingung, seperti sedang meyakinkan diri sendiri."
+  b004:
+    slow: false
+    style: "Suara merendah penuh keheranan, sedikit menahan napas saat menyebut uap mulut yang kosong."
+  b005:
+    slow: false
+    style: "Bapak desa Jawa sopan menawarkan kopi, tapi nadanya terlalu rata tanpa kehangatan."
+  b007:
+    slow: false
+    style: "Tempo sedikit rapat, ketegangan naik pelan, suara bergetar tipis saat membaca papan nama wafat."
+  b008:
+    slow: true
+    style: "Hampir berbisik, napas tertahan pelan mengikuti suasana sawah yang mendadak mati."
+  b009:
+    slow: true
+    style: "Bapak desa bicara datar dingin tanpa menoleh, sangat dekat, jeda singkat di tengah kalimat."
+  b010:
+    slow: false
+    style: "Suara tercekat panik yang ditekan, napas lebih pendek dan tegang."
+  b011:
+    slow: false
+    style: "Pelan namun jelas penuh rasa jijik dan ngeri tertahan melihat isi gelas."
+  b012:
+    slow: false
+    style: "Tersentak kaget lalu suara bergetar cepat melihat bangku bambu sudah kosong."
+  b013:
+    slow: false
+    style: "Berbisik tegang hampir tidak berani menoleh, suara kecil tapi artikulasi tajam."
+  b014:
+    slow: true
+    style: "Berbisik sangat dekat tepat di belakang telinga, rendah, datar, dan dingin mengancam."

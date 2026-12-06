@@ -1,0 +1,41 @@
+# Outline & Adversarial Review Record: Kopi Pahit di Pos Ronda (One-Shot Short 9:16).
+story_slug: kopi-pahit-pos-ronda
+logline: "Tengah malam di pos ronda desa, aku disuguhi kopi pahit mengepul oleh Pak Darmo tepat sebelum grup RT mengirim foto kerandanya yang sudah dikubur siang tadi."
+
+rules_of_the_world:
+  pantangan:
+    - "Jangan pernah meminum suguhan dari orang yang sudah wafat sebelum yakin siapa yang menyeduhnya."
+  fair_play_clues:
+    - clue: "Gelas belimbing berisi kopi pahit mengepul di atas meja kayu, sementara napas Pak Darmo tidak mengeluarkan uap putih di udara dingin sawah."
+      planted_in: "ep01 / b004"
+      payoff_in: "ep01 / b011"
+      exact_callback_phrase: "gelas belimbing"
+    - clue: "Pak Darmo memukul kentongan kayu tiga kali pelan di ujung bangku."
+      planted_in: "ep01 / b003"
+      payoff_in: "ep01 / b013-b014"
+      exact_callback_phrase: "kentongan kayu"
+    - clue: "Ajakan halus Pak Darmo agar kopi segera diminum sebelum dingin."
+      planted_in: "ep01 / b005"
+      payoff_in: "ep01 / b014"
+      exact_callback_phrase: "Kalau tidak mau minum di sini"
+
+episodes:
+  - episode: 1
+    title: "Kopi Pahit di Pos Ronda"
+    target_words: 300
+    key_events:
+      - "0-3s Hook mandiri: Pak Darmo menyodorkan kopi pahit hangat saat HP mengabarkan dia sudah dikubur siang tadi."
+      - "Penyangkalan rasional + fair-play clue: uap kopi mengepul tebal tapi mulut Pak Darmo tanpa uap napas di udara dingin."
+      - "Midpoint re-hook (1:05) + 1,5 detik hening total: foto keranda masuk ke HP, jangkrik & bohlam mati, Pak Darmo menyebut aku berdiri sendirian di luar gapura pemakaman."
+      - "Reveal fisik tanpa over-explain: isi gelas belimbing ternyata air tanah keruh + 2 kuntum kembang kantil, bangku kosong menyisakan tanah merah basah, bisikan di belakang kepala + 1 ketukan kentongan."
+    cliffhanger_or_ending: "Potong ketat 0,6 detik setelah kalimat terakhir Pak Darmo + 1 ketukan kentongan kayu pelan."
+
+adversarial_review_4_lenses:
+  story_architect: "PASS. Hook 0-3s mandiri (21 kata), midpoint re-hook kuat di b007-b009, 3 fair-play clues terbayar tuntas tanpa over-explain."
+  character_designer: "PASS. Varo (intimate, tenang-tegang) kontras jelas dengan Iapetus/Pak Darmo (bapak desa sopan datar janggal)."
+  narrative_writer: "PASS. 0 em dash, 0 klise horor generik, 0 paralelisme negatif berulang, 298-304 kata pas di target 280-320."
+  consistency_checker: "PASS. Diperbaiki sebelum kunci: b006 hapus 'terlambat menjawab' (belum ada pertanyaan); b011 gelas belimbing konsisten tetap di atas meja kayu (belum diangkat di b006)."
+  golden_3_questions:
+    q1_why_keep_watching: "Kontradiksi mustahil di detik 0-3 (ngopi bareng orang yang dikubur siang tadi) dan lonjakan teror di menit 1:05 saat sosok tahu rahasia tokoh berdiri di luar gapura makam."
+    q2_state_changed: "Dari ragu mengira salah kirim pesan grup RT -> bukti foto keranda -> sosok sadar dirinya ketahuan -> ruang aman pos ronda runtuh saat ia berpindah tepat di belakang kepala."
+    q3_text_evidence: "b001 (hook), b004 (uap kopi vs napas), b007-b009 (foto keranda + 1.5s silent cut + ancaman gapura), b011-b014 (air tanah + kembang kantil + ancaman antar ke pintu rumah)."

@@ -1,0 +1,39 @@
+# Sound design Kopi Pahit di Pos Ronda: 12 SFX kausal + 2 momen hening total (1,5 dtk & 1,2 dtk).
+
+music:
+  file: bgm_dark_ambient_drone
+  vol: -18
+  duck_under_voice: -5
+  fade_in: 1.0
+  fade_out: 1.5
+  mute_on_beats: [b008]
+
+# 2 momen hening total (BGM + ambience dipotong penuh) tepat sebelum puncak scare.
+audio_cuts:
+  - beat: b008
+    at: start
+    duration_sec: 1.5
+    reason: "Hening total saat jangkrik, bohlam, dan kentongan mendadak mati sebelum Pak Darmo bicara tanpa menoleh."
+    resume_trigger: "sfx_hit_low"
+  - beat: b013
+    at: end
+    duration_sec: 1.2
+    reason: "Hening tajam sebelum bisikan akhir Pak Darmo dan satu ketukan kentongan tepat di belakang kepala."
+    resume_trigger: "sfx_kentongan_single"
+
+ambience:
+  - {file: amb_night_ricefield, from: b001, to: b014, vol: -15}
+
+sfx:
+  b001: {file: sfx_glass_table, at: start, vol: -9}
+  b002: {file: sfx_phone_vibrate_once, at: start, vol: -10}
+  b003: {file: sfx_kentongan_triple, at: start, vol: -9}
+  b004: {file: sfx_bulb_creak, at: 0.8, vol: -13}
+  b005: {file: sfx_bamboo_creak, at: start, vol: -12}
+  b006: {file: sfx_phone_vibrate_double, at: end, vol: -9}
+  b007: {file: sfx_hit_low, at: end, vol: -8}
+  b009: {file: sfx_wind_cold_gust, at: start, vol: -12}
+  b011: {file: sfx_glass_table, at: 1.0, vol: -11}
+  b012: {file: sfx_hit_reveal, at: start, vol: -6}
+  b013: {file: sfx_wind_cold_gust, at: start, vol: -10}
+  b014: {file: sfx_kentongan_single, at: end, vol: -5}
