@@ -249,6 +249,14 @@ def render_shot(
         fast_cpu_mode=fast_cpu_mode,
     )
 
+    from engine.camera_rig import validate_camera_overscan
+
+    overscan_issues = validate_camera_overscan(
+        payload["stage"].get("layers", []),
+        payload["camera"],
+        aspect=aspect,
+    )
+
     shot_hash = compute_shot_hash(payload)
     cache_dir = REPO_ROOT / ".cache/shots"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -257,7 +265,7 @@ def render_shot(
 
     if not stills_only and not force and cached_mp4.exists():
         shutil.copy2(cached_mp4, final_mp4)
-        return {"cache_hit": True, "hash": shot_hash, "mp4": str(final_mp4)}
+        return {"cache_hit": True, "hash": shot_hash, "mp4": str(final_mp4), "overscan_issues": overscan_issues}
 
     blender_bin = os.environ.get("PCHKM_BLENDER_BIN", "blender")
     runner = REPO_ROOT / "engine/blender_runner.py"
@@ -278,6 +286,7 @@ def render_shot(
         result: dict[str, Any] = {
             "cache_hit": False,
             "hash": shot_hash,
+            "overscan_issues": overscan_issues,
             "stills": [s["out_path"] for s in payload["stills"]],
         }
         if overview_out is not None:

@@ -26,6 +26,8 @@ Semua poin di bawah berasal dari kegagalan atau temuan nyata selama produksi Kem
    Temuan utama Bil di Demo V1: sambungan badan-kaki dan bahu-lengan Bayu terlihat dipaksakan, dan lengan yang tidak memegang senter hilang sampai terkesan bertangan satu. **Solusi terkunci di `RULES.md`:** alur wajib 2 langkah (**Master Turnaround** -> **2 lembar Parts Sheet pose netral lega**, Sheet A Upper/Head dengan bahu penuh & hem penutup pinggul + Sheet B Lower dengan pelvis/paha/betis/kaki kiri-kanan terpisah) + aturan keras *off-hand* wajib terbaca natural + *ambient color matching* & *ground contact shadow*.
 10. **Iframe preview HTML artifact terisolasi (`srcdoc`).**
     File `.html` preview di Antigravity dirender di iframe `about:blank` terisolasi, sehingga referensi relatif `./video.mp4` gagal diputar. Preview HTML interaktif wajib *self-contained* tunggal (inline canvas/media) dan diuji dengan Playwright `page.set_content(...)`.
+11. **Tepi panggung samping bisa terlihat di awal shot 16:9 sebelum kamera dolly masuk.**
+    Temuan Bil pada Demo V2 (long-form 16:9): sebelum kamera zoom/dolly masuk (`start_pos`), bidang pandang horizontal lebar membuat ujung samping panggung diorama terbaca. **Solusi terkunci:** wajib *overscan* minimal `1.25x` lebar frustum kamera `16:9` di `start_pos` pada `Z0/Z1/Z2` + wing foliage/prop di kiri-kanan, dicek otomatis oleh `validate_camera_overscan()`.
 
 ---
 

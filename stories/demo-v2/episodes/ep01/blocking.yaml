@@ -30,23 +30,23 @@ scenes:
       tilt_deg: 0.8
 
     layers:
-      # Z0: Langit & awan kertas scalloped bercahaya ufuk amber pucat (jelas terlihat di 16:9 & 9:16!).
+      # Z0: Langit & awan kertas scalloped bercahaya ufuk amber pucat (overscan >= 1.25x frustum 16:9).
       - id: z0_sky_clouds
         asset: assets/diorama/z0_sky_clouds.png
         pos: [0.0, 14.0, -1.35]
-        width_m: 23.5
-        height_m: 13.2
+        width_m: 26.5
+        height_m: 14.9
         pivot_uv: [0.5, 0.0]
         is_sky_backdrop: true
         emission_strength: 1.06
         cast_shadow: false
 
-      # Z1: Bukit & barisan beringin/bambu jauh berkabut -> menutup 100% batas belakang lantai tanah!
+      # Z1: Bukit & barisan beringin/bambu jauh berkabut -> menutup 100% batas belakang lantai tanah & overscan 16:9!
       - id: z1_horizon_hills
         asset: assets/diorama/z1_horizon_hills.png
         pos: [0.0, 10.6, -0.35]
-        width_m: 18.5
-        height_m: 7.4
+        width_m: 21.5
+        height_m: 8.2
         pivot_uv: [0.5, 0.0]
         night_tint: "#283336"
         tint_factor: 0.20
@@ -55,12 +55,12 @@ scenes:
         cardstock_mm: 0.0
         cast_shadow: false
 
-      # Z2: Midground belakang (tembok batu berlumut, 5 kijing Jawa, 2 pohon kamboja kiri-kanan).
+      # Z2: Midground belakang (tembok batu berlumut, 5 kijing Jawa, 2 pohon kamboja; overscan >= 1.25x frustum 16:9).
       - id: z2_mid_back_graves
         asset: assets/diorama/z2_mid_back_graves.png
-        pos: [0.20, 7.3, -0.06]
-        width_m: 10.6
-        height_m: 4.65
+        pos: [0.0, 7.3, -0.06]
+        width_m: 15.8
+        height_m: 5.2
         pivot_uv: [0.5, 0.0]
         night_tint: "#1F2A2E"
         tint_factor: 0.22
@@ -72,9 +72,9 @@ scenes:
       # Z3: Midground utama (gapura makam batu retak berlumut + nisan samping, celah terbuka ke Z2 & Z0).
       - id: z3_mid_gapura
         asset: assets/diorama/z3_mid_gapura.png
-        pos: [0.35, 4.45, -0.04]
-        width_m: 7.6
-        height_m: 3.75
+        pos: [0.25, 4.45, -0.04]
+        width_m: 8.6
+        height_m: 3.95
         pivot_uv: [0.5, 0.0]
         night_tint: "#1A2327"
         tint_factor: 0.18
@@ -202,14 +202,14 @@ shots:
   - id: s01_graveyard_approach
     scene: graveyard_gate_v2
     duration_sec: 4.0
-    qa_still_frames: [36]
+    qa_still_frames: [0, 36]
     cameras:
       landscape_16x9:
-        lens_mm: 35.0
+        lens_mm: 40.0
         use_dof: true
         dof_fstop: 4.0
-        start_pos:     [-0.25, -3.55, 1.32]
-        end_pos:       [0.12,  -2.75, 1.38]
+        start_pos:     [-0.18, -3.10, 1.34]
+        end_pos:       [0.14,  -2.45, 1.38]
         start_look_at: [0.05,   2.50, 1.48]
         end_look_at:   [0.25,   2.70, 1.54]
         focus_pos:     [-0.30,  1.85, 1.25]

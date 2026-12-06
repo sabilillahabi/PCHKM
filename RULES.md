@@ -52,6 +52,7 @@ Ken Burns 2D (zoom/pan pada gambar statis) dan video generator AI (Wan 2.2 / Com
 ### 2.1 Tahap 1: 3D Blocking (`blocking.yaml`)
 - Sebelum generate gambar AI, susun maket panggung 3D di Blender untuk setiap shot: kedalaman Z (`Z0` sampai `Z5`), plane kabut antar-layer, sumber cahaya (backlight ufuk, cahaya bulan, senter/teplok), dan jalur kamera 3D (`dolly`, `truck`, `pan`, `tilt`, `lens`, `dof`).
 - Kamera `9:16` dan `16:9` dirender langsung dari panggung 3D yang sama tanpa crop 2D paksa.
+- **Aturan Overscan 16:9 (Hasil Review Demo V2 Bil):** Sebelum kamera dolly/zoom masuk (`start_pos`), seluruh layer latar horizontal (`Z0`, `Z1`, `Z2`) wajib memiliki lebar fisik minimal **1.25x lebar frustum kamera `16:9`** (dan bingkai samping `Z3`/`Z5` menutup pinggir) agar tepi potongan panggung teater tidak pernah terlihat di awal shot. Diverifikasi otomatis oleh `camera_rig.validate_camera_overscan()`.
 - Durasi 1 shot naratif target maksimal **3 sampai 4 detik** sebelum ada pergantian sudut kamera, perubahan ekspresi, atau aksi bermakna.
 
 ### 2.2 Tahap 2: Modular Assets & Master-Anchored Character Articulation Sheets (`#FFFFFF`)

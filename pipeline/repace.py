@@ -1,0 +1,133 @@
+"""Pitch-preserving audio repace (atempo <= 1.25 + silence trim) to hit ~115 wpm without re-calling TTS.
+
+Adapted from horror-pipeline/pipeline/repace.py with PCHKM hard tempo ceiling (<= 1.25),
+non-destructive `_orig` backup, perspective FX re-application from raw dry takes, and automatic
+`tts.locked: true` writer.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import shutil
+from typing import Any
+
+from .common import Episode, PipelineError, atomic_out, count_words, probe_duration, run_cmd
+from .gemini_tts import EFFECT_FILTERS, FINAL_AUDIO_FMT
+
+MAX_SAFE_TEMPO = 1.25
+MIN_SAFE_TEMPO = 0.75
+TRIM_EDGES = (
+    "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,"
+    "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.12,areverse"
+)
+
+
+def recommend_tempo(current_wpm: float) -> tuple[float | None, str]:
+    """Return automated repace decision per RULES.md Section 4 (target 110-130, ideal ~115)."""
+    if current_wpm <= 0:
+        return None, "Belum ada audio untuk diukur."
+    if current_wpm < 105.0:
+        return 1.2, f"{current_wpm:.1f} wpm < 105 -> jalankan repace --tempo 1.2 --max-gap 0.8"
+    if current_wpm > 135.0:
+        return 0.9, f"{current_wpm:.1f} wpm > 135 -> jalankan repace --tempo 0.9 --max-gap 0.8"
+    return None, f"{current_wpm:.1f} wpm sudah masuk zona ideal 110-130 wpm (~115 patokan)."
+
+
+def lock_script_tts(script_path: pathlib.Path) -> None:
+    """Safely rewrite or insert `tts: {locked: true}` without creating duplicate YAML keys."""
+    lines = script_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    cleaned: list[str] = []
+    i = 0
+    while i < len(lines):
+        if lines[i].startswith("tts:"):
+            i += 1
+            while i < len(lines) and (lines[i].startswith(" ") or lines[i].startswith("\t")):
+                i += 1
+            continue
+        cleaned.append(lines[i])
+        i += 1
+    block = "tts:\n  locked: true   # dikunci pasca repace agar tts tidak menimpa klip\n"
+    for idx, ln in enumerate(cleaned):
+        if ln.startswith("episode:"):
+            cleaned.insert(idx + 1, block)
+            break
+    else:
+        cleaned.insert(0, block)
+    script_path.write_text("".join(cleaned), encoding="utf-8")
+
+
+def repace_episode(
+    ep: Episode,
+    tempo: float = 1.2,
+    max_gap: float = 0.8,
+    beat_filter: set[str] | None = None,
+    sample_beat: str | None = None,
+) -> dict[str, Any]:
+    """Adjust existing TTS clips toward ~115 wpm, backing up originals and locking script.yaml."""
+    if not (MIN_SAFE_TEMPO <= tempo <= MAX_SAFE_TEMPO):
+        raise PipelineError(
+            f"Tempo {tempo} di luar batas aman ({MIN_SAFE_TEMPO} sampai {MAX_SAFE_TEMPO}; RULES.md melarang > 1.25)."
+        )
+
+    raw_dir = ep.audio_dir / "raw"
+    orig_dir = ep.audio_dir / "_orig"
+    log_path = ep.audio_dir / "repace.json"
+    log = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
+
+    beats = [b for b in ep.beats if b.text.strip()]
+    if sample_beat:
+        beats = [b for b in beats if b.id == sample_beat]
+    elif beat_filter:
+        beats = [b for b in beats if b.id in beat_filter]
+
+    if not beats:
+        raise PipelineError("Tidak ada beat yang cocok untuk di-repace.")
+
+    before_sec, after_sec, total_words, done = 0.0, 0.0, 0, 0
+    missing: list[str] = []
+
+    for b in beats:
+        raw = raw_dir / f"{b.key}.wav"
+        clip = ep.audio_path(b.key)
+        orig = orig_dir / f"{b.key}.wav"
+        src = raw if raw.exists() else (orig if orig.exists() else clip)
+        if not src.exists():
+            missing.append(b.key)
+            continue
+
+        if not sample_beat and clip.exists() and not orig.exists():
+            orig_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(clip, orig)
+
+        ref = orig if orig.exists() else clip
+        before_sec += probe_duration(ref) if ref.exists() else 0.0
+        fx = ep.speaker_effect(b) if src == raw else "none"
+        squeeze = f"silenceremove=stop_periods=-1:stop_duration={max_gap:.2f}:stop_threshold=-42dB" if max_gap > 0 else ""
+        chain = ",".join(x for x in (TRIM_EDGES, squeeze, f"atempo={tempo:.4f}", EFFECT_FILTERS.get(fx, ""), FINAL_AUDIO_FMT) if x)
+
+        dst = (ep.output_dir / f"repace_sample_{b.key}_{tempo:g}.wav") if sample_beat else clip
+        tmp = atomic_out(dst)
+        run_cmd(["ffmpeg", "-y", "-i", str(src), "-af", chain, "-ac", "1", "-c:a", "pcm_s16le", str(tmp)], f"repace {b.key}")
+        os.replace(tmp, dst)
+        after_sec += probe_duration(dst)
+        total_words += count_words(b.text)
+        if not sample_beat:
+            log[b.key] = {"tempo": tempo, "max_gap": max_gap, "source": src.name}
+        done += 1
+
+    new_wpm = round(total_words / (after_sec / 60.0), 1) if after_sec > 0 else 0.0
+    if not sample_beat and done > 0:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(json.dumps(log, indent=2), encoding="utf-8")
+        lock_script_tts(ep.dir / "script.yaml")
+
+    return {
+        "done": done,
+        "missing": missing,
+        "before_sec": round(before_sec, 2),
+        "after_sec": round(after_sec, 2),
+        "wpm_after": new_wpm,
+        "locked": not bool(sample_beat) and done > 0,
+    }

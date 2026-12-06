@@ -12,8 +12,65 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import bpy
-from mathutils import Vector
+try:
+    import bpy
+    from mathutils import Vector
+except ImportError:  # Allows pure-Python overscan validation & unit testing outside Blender.
+    bpy = None  # type: ignore[assignment]
+    Vector = None  # type: ignore[assignment]
+
+
+def validate_camera_overscan(
+    stage_layers: list[dict[str, Any]],
+    cam_cfg: dict[str, Any],
+    aspect: str = "16x9",
+    min_overscan_ratio: float = 1.25,
+    checked_prefixes: tuple[str, ...] = ("z0", "z1", "z2"),
+) -> list[dict[str, Any]]:
+    """Check whether horizontal backdrop/midground layers exceed camera frustum width at start & end.
+
+    Returns a list of violation dicts (empty list = PASS, zero stage edge visible before dolly-in).
+    """
+    lens_mm = float(cam_cfg.get("lens_mm", 38.0))
+    sensor_w = 36.0 if aspect == "16x9" else (36.0 * (9.0 / 16.0))
+    hfov_half_tan = (sensor_w * 0.5) / lens_mm
+
+    cam_positions = [
+        ("start_pos", cam_cfg.get("start_pos", [0.0, -3.5, 1.3])),
+        ("end_pos", cam_cfg.get("end_pos", cam_cfg.get("start_pos", [0.0, -3.5, 1.3]))),
+    ]
+    violations: list[dict[str, Any]] = []
+    for lyr in stage_layers:
+        lid = str(lyr.get("id", "")).lower()
+        if not any(lid.startswith(p) for p in checked_prefixes):
+            continue
+        pos = lyr.get("pos", [0.0, float(lyr.get("z_depth_y", 8.0)), 0.0])
+        ly = float(pos[1])
+        lx = float(pos[0])
+        width_m = float(lyr.get("width_m", 0.0))
+        piv_u = float(lyr.get("pivot_uv", [0.5, 0.0])[0])
+        left_edge = lx - piv_u * width_m
+        right_edge = lx + (1.0 - piv_u) * width_m
+
+        for tag, cpos in cam_positions:
+            cx, cy = float(cpos[0]), float(cpos[1])
+            dist = ly - cy
+            if dist <= 0.1:
+                continue
+            frustum_w = 2.0 * dist * hfov_half_tan
+            req_half = frustum_w * 0.5 * min_overscan_ratio
+            if left_edge > cx - req_half or right_edge < cx + req_half:
+                violations.append({
+                    "layer": lyr.get("id"),
+                    "camera_point": tag,
+                    "aspect": aspect,
+                    "frustum_width_m": round(frustum_w, 2),
+                    "required_width_m": round(frustum_w * min_overscan_ratio, 2),
+                    "actual_width_m": round(width_m, 2),
+                    "left_edge_m": round(left_edge, 2),
+                    "right_edge_m": round(right_edge, 2),
+                })
+    return violations
 
 
 def _point_camera_at(cam_obj: bpy.types.Object, target_xyz: tuple[float, float, float]) -> None:

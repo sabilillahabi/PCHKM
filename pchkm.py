@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""PCHKM unified CLI (Phase 1: slice, render, check).
+"""PCHKM unified production CLI (Phase 1 + Phase 2 complete).
 
-Usage examples:
-  python3 pchkm.py slice-diorama <src_jpg> <out_png> [--erode 2]
-  python3 pchkm.py slice-kit <src_jpg> <out_dir> --names a b c d
-  python3 pchkm.py decompose-char <turnaround> <out_parts_dir> <anchors_json> --name bayu
-  python3 pchkm.py render <story> <ep> --shot <shot_id> [--aspect 16x9|9x16] [--stills-only]
-  python3 pchkm.py check-repo
+Commands:
+  check-repo      Validate repo invariants (0 em dashes, YAML syntax, locked style SHA-256)
+  check           Run story de-slop + channel voice lock + sound + YouTube packaging checks
+  prompts         Export 2-step character prompts (Turnaround -> Sheet A/B) + 6-layer diorama prompts
+  tts             Synthesize expressive Gemini 3.8 Flash TTS (Varo/Aoede/cast)
+  repace          Pitch-preserving tempo adjustment (<= 1.25) toward ~115 wpm + tts.locked
+  slice-diorama   Anti-halo #FFFFFF cutout for a single diorama layer
+  slice-kit       Slice a 2x2 #FFFFFF modular foliage/prop sheet
+  decompose-char  Decompose standing turnaround into 13 articulated rig parts + QA overlays
+  render          Render shot via Blender 24 FPS Hybrid engine with SHA-256 shot cache + overscan guard
+  sound           Build -14 LUFS master audio stem mix with silent beats & causal SFX
+  mux             Concatenate shots + audio + clean SRT + watermark into CFR 24 fps MP4
+  covers          Generate 16:9 hook thumbnail and/or minimal 9:16 part cover
+  review          Full pre-release QA gate (CFR 24, LUFS, TP, 0-3s audio, de-slop, SEO, mute sheet)
 """
 
 from __future__ import annotations
@@ -67,6 +75,33 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="pchkm.py", description="PCHKM Papercraft Horror Pipeline CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
+    sub.add_parser("check-repo", help="Validate repo rules (0 em dash, YAML syntax, style_lock SHA-256)")
+
+    p_chk = sub.add_parser("check", help="Check story de-slop, voice locks, sound contract, and YouTube packaging")
+    p_chk.add_argument("story")
+    p_chk.add_argument("ep")
+
+    p_pr = sub.add_parser("prompts", help="Generate 2-step character + 6-layer diorama prompts")
+    p_pr.add_argument("story")
+    p_pr.add_argument("ep")
+    p_pr.add_argument("--location", default="rural Central Java mossy stone graveyard at night")
+    p_pr.add_argument("--out", type=pathlib.Path, default=None)
+
+    p_tts = sub.add_parser("tts", help="Synthesize Gemini 3.8 Flash Expressive TTS")
+    p_tts.add_argument("story")
+    p_tts.add_argument("ep")
+    p_tts.add_argument("--beats", default=None, help="Comma-separated beat IDs")
+    p_tts.add_argument("--plan", action="store_true")
+    p_tts.add_argument("--force", action="store_true")
+
+    p_rep = sub.add_parser("repace", help="Repace TTS audio toward ~115 wpm (max tempo 1.25)")
+    p_rep.add_argument("story")
+    p_rep.add_argument("ep")
+    p_rep.add_argument("--tempo", type=float, default=1.2)
+    p_rep.add_argument("--max-gap", type=float, default=0.8)
+    p_rep.add_argument("--beats", default=None)
+    p_rep.add_argument("--sample", default=None)
+
     p_sd = sub.add_parser("slice-diorama", help="Anti-halo #FFFFFF cutout for a single diorama layer")
     p_sd.add_argument("src", type=pathlib.Path)
     p_sd.add_argument("out", type=pathlib.Path)
@@ -78,7 +113,7 @@ def main() -> int:
     p_sk.add_argument("--names", nargs=4, required=True)
     p_sk.add_argument("--erode", type=int, default=2)
 
-    p_dc = sub.add_parser("decompose-char", help="Decompose standing turnaround character into articulated rig parts")
+    p_dc = sub.add_parser("decompose-char", help="Decompose standing turnaround into articulated rig parts")
     p_dc.add_argument("turnaround", type=pathlib.Path)
     p_dc.add_argument("out_parts_dir", type=pathlib.Path)
     p_dc.add_argument("anchors_out", type=pathlib.Path)
@@ -88,8 +123,8 @@ def main() -> int:
     p_dc.add_argument("--qa-dir", type=pathlib.Path, default=None)
 
     p_rd = sub.add_parser("render", help="Render shot via Blender 24 FPS Hybrid engine with SHA-256 cache")
-    p_rd.add_argument("story", help="Story slug under stories/")
-    p_rd.add_argument("ep", help="Episode folder name (e.g. ep01)")
+    p_rd.add_argument("story")
+    p_rd.add_argument("ep")
     p_rd.add_argument("--shot", required=True)
     p_rd.add_argument("--aspect", choices=["16x9", "9x16"], default="16x9")
     p_rd.add_argument("--samples", type=int, default=20)
@@ -99,48 +134,139 @@ def main() -> int:
     p_rd.add_argument("--force", action="store_true")
     p_rd.add_argument("--fast-cpu", action="store_true")
 
-    sub.add_parser("check-repo", help="Validate repo rules (0 em dash, YAML syntax, style_lock SHA-256)")
+    p_snd = sub.add_parser("sound", help="Mix episode master audio WAV (-14 LUFS, silent cuts, SFX)")
+    p_snd.add_argument("story")
+    p_snd.add_argument("ep")
+    p_snd.add_argument("--mode", choices=["shorts", "long"], default="shorts")
+    p_snd.add_argument("--part", type=int, default=None)
+
+    p_mux = sub.add_parser("mux", help="Mux shot clips + master audio + clean SRT + watermark to CFR 24 MP4")
+    p_mux.add_argument("story")
+    p_mux.add_argument("ep")
+    p_mux.add_argument("--shots", nargs="+", type=pathlib.Path, required=True)
+    p_mux.add_argument("--audio", type=pathlib.Path, required=True)
+    p_mux.add_argument("--out", type=pathlib.Path, required=True)
+    p_mux.add_argument("--aspect", choices=["16x9", "9x16"], default="9x16")
+    p_mux.add_argument("--srt", type=pathlib.Path, default=None)
+
+    p_cov = sub.add_parser("covers", help="Build 16:9 thumbnail and/or minimal 9:16 part cover")
+    p_cov.add_argument("--still", type=pathlib.Path, required=True)
+    p_cov.add_argument("--out", type=pathlib.Path, required=True)
+    p_cov.add_argument("--kind", choices=["thumb16", "cover9"], required=True)
+    p_cov.add_argument("--text", required=True, help="Hook text (thumb16) or Episode title (cover9)")
+    p_cov.add_argument("--part-label", default="PART 1")
+
+    p_rev = sub.add_parser("review", help="Run full pre-release QA gate & mute contact sheet")
+    p_rev.add_argument("story")
+    p_rev.add_argument("ep")
+    p_rev.add_argument("--video", type=pathlib.Path, default=None)
+    p_rev.add_argument("--long", action="store_true", help="Review as 16:9 Long-form (disables 2:55 Short cap)")
 
     args = parser.parse_args()
     if args.cmd == "check-repo":
         return cmd_check_repo(args)
+
+    if args.cmd == "check":
+        from pipeline.common import load_episode
+        from pipeline.review import review_episode
+        ep = load_episode(args.story, args.ep)
+        rep = review_episode(ep, video_mp4=None)
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+        return 0 if rep["pass"] else 1
+
+    if args.cmd == "prompts":
+        from pipeline.common import load_episode
+        from pipeline.prompts import export_episode_prompts
+        ep = load_episode(args.story, args.ep)
+        out_md = args.out or (ep.dir / "prompts_modular.md")
+        print(json.dumps(export_episode_prompts(ep, args.location, out_md=out_md), indent=2))
+        return 0
+
+    if args.cmd == "tts":
+        from pipeline.common import load_episode
+        from pipeline.gemini_tts import synthesize_episode
+        ep = load_episode(args.story, args.ep)
+        bf = {x.strip() for x in args.beats.split(",") if x.strip()} if args.beats else None
+        print(json.dumps(synthesize_episode(ep, beat_filter=bf, plan_only=args.plan, force=args.force), indent=2))
+        return 0
+
+    if args.cmd == "repace":
+        from pipeline.common import load_episode
+        from pipeline.repace import repace_episode
+        ep = load_episode(args.story, args.ep)
+        bf = {x.strip() for x in args.beats.split(",") if x.strip()} if args.beats else None
+        print(json.dumps(repace_episode(ep, tempo=args.tempo, max_gap=args.max_gap, beat_filter=bf, sample_beat=args.sample), indent=2))
+        return 0
+
     if args.cmd == "slice-diorama":
         from pipeline.asset_slicer import cutout_diorama_layer
         print(json.dumps(cutout_diorama_layer(args.src, args.out, erode_px=args.erode), indent=2))
         return 0
+
     if args.cmd == "slice-kit":
         from pipeline.asset_slicer import slice_grid_2x2
         print(json.dumps(slice_grid_2x2(args.src, args.out_dir, names=args.names, erode_px=args.erode), indent=2))
         return 0
+
     if args.cmd == "decompose-char":
         from pipeline.asset_slicer import decompose_turnaround_character
         res = decompose_turnaround_character(
-            args.turnaround,
-            args.out_parts_dir,
-            args.anchors_out,
-            char_name=args.name,
-            height_m=args.height,
-            flashlight_hand=args.flashlight_hand,
-            qa_dir=args.qa_dir,
+            args.turnaround, args.out_parts_dir, args.anchors_out,
+            char_name=args.name, height_m=args.height,
+            flashlight_hand=args.flashlight_hand, qa_dir=args.qa_dir,
         )
         print(json.dumps({"character": res["character"], "parts": len(res["parts"]), "anchors": str(args.anchors_out)}, indent=2))
         return 0
+
     if args.cmd == "render":
         from engine.render_shot import render_shot
         ep_dir = (REPO_ROOT / "stories" / args.story / "episodes" / args.ep).resolve()
         res = render_shot(
-            ep_dir,
-            shot_id=args.shot,
-            aspect=args.aspect,
-            samples=args.samples,
-            res_scale=args.scale,
-            stills_only=args.stills_only,
+            ep_dir, shot_id=args.shot, aspect=args.aspect, samples=args.samples,
+            res_scale=args.scale, stills_only=args.stills_only,
             overview_out=args.overview.resolve() if args.overview else None,
-            force=args.force,
-            fast_cpu_mode=args.fast_cpu,
+            force=args.force, fast_cpu_mode=args.fast_cpu,
         )
         print(json.dumps(res, indent=2))
         return 0
+
+    if args.cmd == "sound":
+        from pipeline.common import load_episode
+        from pipeline.sound import mix_episode_audio
+        from pipeline.timeline import build_timeline, write_srt
+        ep = load_episode(args.story, args.ep)
+        segs = build_timeline(ep, mode=args.mode, part_num=args.part)
+        suffix = f"_p{args.part}" if args.part else f"_{args.mode}"
+        write_srt(segs, ep.output_dir / f"captions{suffix}.srt")
+        res = mix_episode_audio(ep, segs, ep.output_dir / f"mix{suffix}.wav")
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "mux":
+        from pipeline.common import load_episode
+        from pipeline.mux import mux_final_video
+        ep = load_episode(args.story, args.ep)
+        res = mux_final_video(ep, args.shots, args.audio, args.out, aspect=args.aspect, srt_path=args.srt)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "covers":
+        from pipeline.covers import build_part_cover_9x16, build_thumbnail_16x9
+        if args.kind == "thumb16":
+            res = build_thumbnail_16x9(args.still, args.out, hook_text=args.text)
+        else:
+            res = build_part_cover_9x16(args.still, args.out, title=args.text, part_label=args.part_label)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "review":
+        from pipeline.common import load_episode
+        from pipeline.review import review_episode
+        ep = load_episode(args.story, args.ep)
+        rep = review_episode(ep, video_mp4=args.video, is_short=not args.long)
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+        return 0 if rep["pass"] else 1
+
     return 1
 
 

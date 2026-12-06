@@ -80,7 +80,7 @@ Standar gerak terkunci oleh Bil untuk menyatukan estetika stop-motion papercraft
 ### Prinsip Gerak Stop-Motion (Anti-Kaku / Anti-Mekanik)
 - Jangan memakai gerakan bolak-balik sinusoidal polos yang konstan sepanjang shot.
 - Terapkan *ease-in/ease-out* yang tegas pada setiap aksi, *anticipation* kecil sebelum menoleh atau mengangkat senter, serta *micro-hold* tegang (6-12 frame diam) tepat sebelum scare atau pergantian ekspresi.
-- **Dual Camera Native:** Panggung 3D memiliki kamera `16:9` (`1920x1080`) dan `9:16` (`1080x1920`, focal length disesuaikan agar framing tetap padat dan kepala tidak kepotong) tanpa perlu crop 2D dari hasil jadi.
+- **Dual Camera Native & Overscan 16:9:** Panggung 3D memiliki kamera `16:9` (`1920x1080`) dan `9:16` (`1080x1920`, focal length disesuaikan agar framing tetap padat dan kepala tidak kepotong) tanpa perlu crop 2D dari hasil jadi. Untuk `16:9`, setiap layer latar horizontal (`Z0`, `Z1`, `Z2`) wajib memiliki `width_m >= 1.25 * frustum_width(start_pos)` dan pinggir `Z3`/`Z5` dibingkai dedaunan/prop sehingga sebelum kamera mulai dolly masuk, tepi panggung samping tidak pernah bocor ke layar (`camera_rig.validate_camera_overscan()`).
 - **Cleanup Helper Overview:** Jika mode `--overview` merender tampilan 3D perspektif panggung untuk verifikasi blocking, semua objek bantu (seperti wireframe frustum `MainCamera`) **wajib dihapus dari scene sebelum render `MainCamera_16x9` / `MainCamera_9x16`** agar tidak pernah ikut terekam menghalangi lensa.
 
 ---

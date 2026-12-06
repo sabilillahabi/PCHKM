@@ -16,29 +16,29 @@ Tujuan: mengunci seluruh aturan visual, cerita, audio, dan YouTube di dalam repo
 
 ---
 
-## Fase 1: Demo V2 di Dalam Repo `PCHKM` (Menunggu ACC Bil)
+## Fase 1: Demo V2 di Dalam Repo `PCHKM` (Selesai & ACC Bil)
 Tujuan: menyelesaikan seluruh temuan major dari Demo V1 langsung menggunakan modul inti `engine/` dan `pipeline/asset_slicer.py` sebelum produksi episode penuh.
 
 - [x] Bangun `pipeline/asset_slicer.py` (NumPy/OpenCV flood-fill `#FFFFFF`, erosi anti-halo 1-2px, deteksi komponen, dekomposisi turnaround dengan rounded joint caps, ekspor `rig_anchors.json` + debug skeleton overlay).
 - [x] Bangun modul inti `engine/` (Blender 4.x `bpy`) + `pchkm.py` CLI awal + unit tests (`tests/test_phase1.py`):
   - `scene_builder.py` (6 lapis Z0-Z5 tumpang tindih menutup horizon, ambient depth-haze + rim light agar karakter menyatu dengan latar, cardstock backing 3-4mm, `transparent_max_bounces >= 24`, fog 4-edge fade lembut).
   - `puppet_rig.py` (parent-child penuh 13 part: pelvis, torso bahu penuh & hem penutup pinggul, lengan kiri & kanan terpisah dengan off-hand terlihat natural, paha/betis/telapak kaki terpisah, kepala + swappable ekspresi & kedip mata, volumetric flashlight cone + spotlight).
-  - `camera_rig.py`, `blender_runner.py` & `render_shot.py` (**24 FPS Hybrid CFR**: rig/daun/senter 12 FPS on-twos, kamera 24 FPS on-ones; SHA-256 shot cache; auto-cleanup kamera overview; verifikasi otomatis `ffprobe`).
+  - `camera_rig.py`, `blender_runner.py` & `render_shot.py` (**24 FPS Hybrid CFR**: rig/daun/senter 12 FPS on-twos, kamera 24 FPS on-ones; SHA-256 shot cache; auto-cleanup kamera overview; guard overscan 16:9 `>= 1.25x` frustum; verifikasi otomatis `ffprobe`).
 - [x] Uji Demo V2 (`stories/demo-v2/`): Master Turnaround Bayu -> 13 part artikulasi + Skeleton QA Overlay + diorama kuburan Jawa padat 6 lapis + render 24 FPS Hybrid CFR (`16:9` & `9:16`) terverifikasi `ffprobe` (`24/1`, 96 frame).
-- [ ] Inspeksi visual Demo V2 & ACC Bil sebelum lanjut Fase 2.
+- [x] Inspeksi visual Demo V2 & ACC Bil (termasuk penguncian aturan overscan 16:9 sebelum dolly masuk).
 
 ---
 
-## Fase 2: Porting Fondasi Audio, Story De-Slop & YouTube QA Gates
+## Fase 2: Porting Fondasi Audio, Story De-Slop & YouTube QA Gates (Selesai)
 Tujuan: menyatukan pondasi audio teruji dari `horror-pipeline` dengan gate cerita (`oh-story`) dan YouTube (`youtube-agent-skill` / `YAAS`).
 
-- [ ] `pipeline/common.py`, `pipeline/channel.py`, `pipeline/encode.py` (CFR 24 fps, GOP 48, H.264 High `yuv420p`, AAC 48 kHz).
-- [ ] `pipeline/gemini_tts.py` (upgrade `gemini-3.8-flash-tts`: voice `Varo`, `speech_metadata.style` per beat, inline `<tags>`, two-speaker dialogue, `KeyRing` rotasi key, live catalog verification).
-- [ ] `pipeline/repace.py`, `pipeline/sound.py` (mix -14 LUFS / <= -1.5 dBTP, `mute_on_beats` + `audio_cuts`, Pixabay import non-CC BY-SA), `pipeline/timeline.py` (otomatis strip `<tags>` pada `.srt`).
-- [ ] `pipeline/story_check.py` (format check + de-slop Bahasa Indonesia deterministik + degenerasi + larangan em dash & meta-label).
-- [ ] `pipeline/youtube_check.py` (hook scorer ID, title/thumbnail 0-overlap check, SEO 100-pt score, tag <= 500 char, cadence guard).
-- [ ] `pipeline/prompts.py` (generator prompt 2 langkah: Master Turnaround -> 2 lembar Parts Sheet + Diorama 5-6 layer + foliage).
-- [ ] `pipeline/mux.py`, `pipeline/review.py`, `engine/opening_audio_check.py`, `pipeline/covers.py`, `pchkm.py` CLI terpadu + unit tests (`tests/`).
+- [x] `pipeline/common.py`, `pipeline/channel.py`, `pipeline/encode.py` (CFR 24 fps, GOP 48, H.264 High `yuv420p`, AAC 48 kHz, true-peak guard).
+- [x] `pipeline/gemini_tts.py` (upgrade `gemini-3.8-flash-tts`: voice lock `Varo`/`Aoede`/`Vindemiatrix`, `speech_metadata.style` per beat, inline `<tags>`, two-speaker dialogue, `KeyRing` rotasi key, live catalog verification).
+- [x] `pipeline/repace.py`, `pipeline/sound.py` (mix -14.0 LUFS / <= -1.5 dBTP dengan `alimiter level=disabled`, `mute_on_beats` + `audio_cuts`, tolak CC BY-SA), `pipeline/timeline.py` (otomatis strip `<tags>` pada `.srt`, margin vertikal 150/150).
+- [x] `pipeline/story_check.py` (format check + de-slop Bahasa Indonesia deterministik + klise horor + larangan em dash & meta-label + `APPROVE/CONCERNS/REJECT`).
+- [x] `pipeline/youtube_check.py` (hook 0-3s scorer ID, title/thumbnail 0-overlap check, SEO 100-pt score, tag <= 500 char, pinned comment <= 160 char, cadence 24h guard).
+- [x] `pipeline/prompts.py` (generator prompt 2 langkah: Master Turnaround -> 2 lembar Parts Sheet + Diorama 6 lapis overscan 16:9).
+- [x] `pipeline/mux.py`, `pipeline/review.py`, `engine/opening_audio_check.py`, `pipeline/covers.py`, `pchkm.py` CLI terpadu + unit & integration tests (`tests/test_phase1.py`, `tests/test_phase2.py`).
 
 ---
 
