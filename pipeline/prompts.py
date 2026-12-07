@@ -13,6 +13,8 @@ from __future__ import annotations
 import pathlib
 from typing import Any
 
+import yaml
+
 from .common import Episode
 
 DEFAULT_STYLE_DIORAMA = (
@@ -41,6 +43,11 @@ DEFAULT_NEGATIVE = (
     "nose, wooden puppet rods, tuding, sticks, strings, wooden diorama box frame, outer border, "
     "shadowbox frame, glossy 3D plastic, European gothic graveyard, Western architecture, readable "
     "text, watermark, gore."
+)
+
+PROP_NEGATIVE_EXTRA = (
+    "flat 2D vector UI, clean digital smartphone mockup graphics, glossy clip-art, cartoon sticker, "
+    "neon wireframe, stock vector icon."
 )
 
 
@@ -128,10 +135,66 @@ def build_diorama_prompts(ep: Episode, location_desc: str) -> list[dict[str, str
     return out
 
 
+def build_prop_prompts(ep: Episode, props: list[dict[str, Any]] | None = None) -> list[dict[str, str]]:
+    """Generate style-locked matte papercraft prop prompts with explicit metric scale hints (B04)."""
+    style_parts = str(ep.story.get("style_block_parts") or DEFAULT_STYLE_PARTS).strip()
+    neg = f"{str(ep.story.get('negative_block') or DEFAULT_NEGATIVE).strip()}, {PROP_NEGATIVE_EXTRA}"
+    ref = str(ep.story.get("style_reference", "assets/style_refs/ref_graveyard_couple.jpg"))
+
+    items: list[dict[str, Any]] = list(props) if props is not None else list(ep.story.get("props") or [])
+    if not items:
+        bpath = ep.dir / "blocking.yaml"
+        if bpath.exists():
+            blocking = yaml.safe_load(bpath.read_text(encoding="utf-8")) or {}
+            seen: set[str] = set()
+            for sc in (blocking.get("scenes") or {}).values():
+                if not isinstance(sc, dict):
+                    continue
+                for lyr in sc.get("layers") or []:
+                    if not isinstance(lyr, dict):
+                        continue
+                    lid = str(lyr.get("id", ""))
+                    if (lid.startswith("prop_") or lyr.get("category") == "prop") and lid not in seen:
+                        seen.add(lid)
+                        items.append(lyr)
+
+    out: list[dict[str, str]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        pid = str(item.get("id") or item.get("name") or "prop")
+        label = str(item.get("description") or item.get("desc") or pid.replace("prop_", "").replace("_", " ")).strip()
+        w_m = item.get("width_m")
+        h_m = item.get("height_m")
+        if w_m and h_m:
+            size_hint = (
+                f"Realistic metric hand/tabletop scale ({float(w_m) * 100.0:.0f}cm wide x "
+                f"{float(h_m) * 100.0:.0f}cm tall), never oversized."
+            )
+        else:
+            size_hint = "Realistic metric hand/tabletop scale proportional to an Indonesian adult hand, never oversized."
+
+        out.append({
+            "id": f"prop_{pid.removeprefix('prop_')}",
+            "anchor_images": ref,
+            "aspect": str(item.get("aspect", "1:1")),
+            "prompt": (
+                f"Single isolated horror prop asset in dark painted matte cardstock papercraft matching "
+                f"the attached style reference exactly: {label}. {size_hint} "
+                f"Hand-painted textured dark wood/ceramic/paper grain with weathered atmospheric shading, "
+                f"NOT a flat vector UI graphic or glossy stock icon. Isolated cleanly on pure solid flat "
+                f"white background (#FFFFFF) with wide spacing and crisp cut-paper edges. "
+                f"{style_parts} --no {neg}"
+            ),
+        })
+    return out
+
+
 def export_episode_prompts(ep: Episode, location_desc: str, out_md: pathlib.Path | None = None) -> dict[str, Any]:
     """Generate and optionally save all modular prompts for an episode to Markdown."""
     chars = build_character_prompts(ep)
     diorama = build_diorama_prompts(ep, location_desc)
+    props = build_prop_prompts(ep)
     if out_md is not None:
         out_md.parent.mkdir(parents=True, exist_ok=True)
         lines = [f"# Modular Prompts: {ep.story.get('title', ep.slug)} ({ep.ep_name})\n"]
@@ -141,5 +204,14 @@ def export_episode_prompts(ep: Episode, location_desc: str, out_md: pathlib.Path
         lines.append("## 2. Diorama Padat 6 Lapis (Z0 sampai Z5, Overscan 16:9)\n")
         for item in diorama:
             lines.append(f"### `{item['id']}` ({item['aspect']})\n- Anchor: `{item['anchor_images']}`\n```\n{item['prompt']}\n```\n")
+        if props:
+            lines.append("## 3. Properti Khusus (Style-Locked Matte Cardstock Cutout)\n")
+            for item in props:
+                lines.append(f"### `{item['id']}` ({item['aspect']})\n- Anchor: `{item['anchor_images']}`\n```\n{item['prompt']}\n```\n")
         out_md.write_text("\n".join(lines), encoding="utf-8")
-    return {"character_prompts": len(chars), "diorama_prompts": len(diorama), "out_md": str(out_md) if out_md else None}
+    return {
+        "character_prompts": len(chars),
+        "diorama_prompts": len(diorama),
+        "prop_prompts": len(props),
+        "out_md": str(out_md) if out_md else None,
+    }

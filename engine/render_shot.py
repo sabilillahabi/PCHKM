@@ -67,6 +67,19 @@ def compute_shot_hash(payload: dict[str, Any]) -> str:
         if lyr.get("asset"):
             asset_paths.add(pathlib.Path(lyr["asset"]))
     for ch in payload.get("characters", []):
+        for ap_item in ch.get("attached_props") or []:
+            if isinstance(ap_item, dict) and ap_item.get("asset"):
+                asset_paths.add(pathlib.Path(ap_item["asset"]))
+        for rv in (ch.get("resolved_variants") or {}).values():
+            if isinstance(rv, dict) and rv.get("file"):
+                rv_p = pathlib.Path(rv["file"])
+                if rv_p.is_file():
+                    asset_paths.add(rv_p)
+        for sv_p in (ch.get("story_variants") or {}).values():
+            if sv_p:
+                sp = pathlib.Path(sv_p)
+                if sp.is_file():
+                    asset_paths.add(sp)
         ap = pathlib.Path(ch["anchors_path"])
         if ap.exists():
             asset_paths.add(ap)
@@ -79,7 +92,7 @@ def compute_shot_hash(payload: dict[str, Any]) -> str:
                     asset_paths.add(pathlib.Path(vp))
 
     for ap in sorted(asset_paths):
-        if ap.exists():
+        if ap.is_file():
             h.update(_file_sha256(ap).encode("ascii"))
 
     return h.hexdigest()[:16]
@@ -178,10 +191,16 @@ def build_job_payload(
         else:
             lights_merged[k] = v
 
+    shot_action_events = list(shot.get("action_events") or [])
+    for tev in blocking.get("action_events") or []:
+        if isinstance(tev, dict) and str(tev.get("shot", "")) == shot_id:
+            shot_action_events.append(tev)
+
     layer_overrides = shot.get("layer_overrides") or {}
     stage_payload: dict[str, Any] = {
         "lights": lights_merged,
         "fog_planes": scene_cfg.get("fog_planes", []),
+        "action_events": shot_action_events,
         "layers": [],
     }
     if "ground" in scene_cfg:
@@ -204,12 +223,42 @@ def build_job_payload(
         lc["asset"] = _resolve_asset(episode_dir, lc["asset"])
         stage_payload["layers"].append(lc)
 
+    from engine.puppet_rig import normalize_attached_props, resolve_character_variants
+
     shot_anim = rig_anim.get("shots", {}).get(shot_id, {})
     chars_payload = []
     story_dir = episode_dir.parent.parent
+    story_yaml_p = story_dir / "story.yaml"
+    story_data = yaml.safe_load(story_yaml_p.read_text(encoding="utf-8")) if story_yaml_p.exists() else {}
+    story_chars_map = {
+        str(c.get("name", "")): c
+        for c in ((story_data or {}).get("characters") or [])
+        if isinstance(c, dict) and c.get("name")
+    }
+
     for ch in shot_anim.get("characters", []):
         cc = dict(ch)
+        cname = str(cc.get("name", ""))
         cc["anchors_path"] = _resolve_asset(story_dir, ch["anchors"])
+        story_ch = story_chars_map.get(cname)
+        if isinstance(story_ch, dict) and isinstance(story_ch.get("variants"), dict):
+            cc["story_variants"] = {
+                str(vk): _resolve_asset(story_dir, str(vp))
+                for vk, vp in story_ch["variants"].items()
+                if vp
+            }
+        resolved_vars = resolve_character_variants(cc, story_char_cfg=story_ch, story_dir=story_dir)
+        if resolved_vars:
+            cc["resolved_variants"] = resolved_vars
+        if cc.get("attached_props"):
+            cc["attached_props"] = normalize_attached_props(cc, base_dir=story_dir)
+        if shot_action_events:
+            anim_copy = dict(cc.get("anim") or {})
+            if "action_events" not in anim_copy:
+                anim_copy["action_events"] = [
+                    ev for ev in shot_action_events if not ev.get("actor") or str(ev["actor"]) == cname
+                ]
+            cc["anim"] = anim_copy
         chars_payload.append(cc)
 
     stride = max(1, int(frame_stride))

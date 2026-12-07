@@ -388,6 +388,7 @@ def review_episode(
     check_freeze: bool = False,
     allowed_freeze_windows: list[tuple[float, float]] | None = None,
     subtitle_timing_report: pathlib.Path | None = None,
+    check_continuity: bool = False,
 ) -> dict[str, Any]:
     """Run permanent Three-Layer QC across technical, creative, and market layers with hash-bound PASS."""
     story_rep = check_story(ep)
@@ -398,6 +399,7 @@ def review_episode(
     contact_sheet_path: str | None = None
     sub_rep: dict[str, Any] | None = None
     av_sync_rep: dict[str, Any] | None = None
+    cont_rep: dict[str, Any] | None = None
     tech_findings: list[dict[str, Any]] = []
     has_needs_fix = False
     has_pending = False
@@ -490,6 +492,28 @@ def review_episode(
                     evidence=f"av_sync error: {aerr}",
                     decision="",
                     reviewer="pchkm-technical-auto",
+                )
+            )
+
+    if check_continuity:
+        from .continuity import validate_continuity_manifest
+
+        cont_rep = validate_continuity_manifest(ep)
+        if cont_rep.get("missing_continuity_data") or not cont_rep.get("prop_check", {}).get("pass", True):
+            has_needs_fix = True
+        for cf in cont_rep.get("findings") or []:
+            sev = str(cf.get("severity", "major"))
+            if sev == "critical":
+                has_needs_fix = True
+            elif sev == "major":
+                has_pending = True
+            tech_findings.append(
+                make_finding(
+                    timestamp=str(cf.get("timestamp", "00:00")),
+                    severity=sev,
+                    evidence=f"continuity ({sev}): {cf.get('evidence', '')}",
+                    decision=str(cf.get("decision", "")),
+                    reviewer=str(cf.get("reviewer", "pchkm-continuity-auto")),
                 )
             )
 
@@ -654,5 +678,6 @@ def review_episode(
         "video_check": video_rep,
         "subtitle_check": sub_rep,
         "av_sync_check": av_sync_rep,
+        "continuity_check": cont_rep,
         "mute_contact_sheet": contact_sheet_path,
     }

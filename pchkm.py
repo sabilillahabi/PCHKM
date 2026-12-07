@@ -4,6 +4,7 @@
 Commands:
   check-repo      Validate repo invariants (0 em dashes, YAML syntax, locked style SHA-256)
   check           Run story de-slop + channel voice lock + sound + YouTube packaging checks
+  check-continuity Validate A09 continuity manifest, B03 action sync, and B04 prop scale/sockets
   prompts         Export 2-step character prompts (Turnaround -> Sheet A/B) + 6-layer diorama prompts
   tts             Synthesize expressive Gemini 3.8 Flash TTS (Varo/Aoede/cast)
   verify-tts      Verify TTS WAV or final mix integrity against approved script (A07)
@@ -82,6 +83,13 @@ def main() -> int:
     p_chk = sub.add_parser("check", help="Check story de-slop, voice locks, sound contract, and YouTube packaging")
     p_chk.add_argument("story")
     p_chk.add_argument("ep")
+
+    p_cc = sub.add_parser("check-continuity", help="Validate A09 continuity manifest, B03 action sync, and B04 props/sockets")
+    p_cc.add_argument("story")
+    p_cc.add_argument("ep")
+    p_cc.add_argument("--blocking", type=pathlib.Path, default=None)
+    p_cc.add_argument("--rig-anim", type=pathlib.Path, default=None)
+    p_cc.add_argument("--require-assets", action="store_true")
 
     p_pr = sub.add_parser("prompts", help="Generate 2-step character + 6-layer diorama prompts")
     p_pr.add_argument("story")
@@ -186,6 +194,7 @@ def main() -> int:
         p_rev.add_argument("--release-gate", action="store_true", help="Require full Technical + Creative PASS for exit 0")
         p_rev.add_argument("--check-freeze", action="store_true")
         p_rev.add_argument("--check-av-sync", action="store_true")
+        p_rev.add_argument("--check-continuity", action="store_true")
         p_rev.add_argument("--out-json", type=pathlib.Path, default=None)
         p_rev.add_argument("--long", action="store_true", help="Review as 16:9 Long-form (disables 2:55 Short cap)")
 
@@ -198,6 +207,19 @@ def main() -> int:
         from pipeline.review import review_episode
         ep = load_episode(args.story, args.ep)
         rep = review_episode(ep, video_mp4=None)
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+        return 0 if rep["pass"] else 1
+
+    if args.cmd == "check-continuity":
+        from pipeline.common import load_episode
+        from pipeline.continuity import validate_continuity_manifest
+        ep = load_episode(args.story, args.ep)
+        rep = validate_continuity_manifest(
+            ep,
+            blocking_path=args.blocking,
+            rig_anim_path=args.rig_anim,
+            require_assets=args.require_assets,
+        )
         print(json.dumps(rep, indent=2, ensure_ascii=False))
         return 0 if rep["pass"] else 1
 
@@ -341,6 +363,7 @@ def main() -> int:
             check_av_sync=args.check_av_sync,
             check_freeze=args.check_freeze,
             subtitle_timing_report=args.subtitle_report,
+            check_continuity=args.check_continuity,
         )
         out_str = json.dumps(rep, indent=2, ensure_ascii=False)
         if args.out_json is not None:

@@ -18,7 +18,65 @@ import math
 import os
 from typing import Any
 
-import bpy
+try:
+    import bpy
+except ImportError:  # Allows pure-Python testing of blend profiles and impulse compilation outside Blender.
+    bpy = None  # type: ignore[assignment]
+
+
+def compute_layer_blend_profile(layer_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Compute shader/edge profile: Z0/Z1 use atmospheric sky blending while Z2-Z5 keep crisp papercraft."""
+    lid = str(layer_cfg.get("id", "")).lower()
+    is_sky = bool(layer_cfg.get("is_sky_backdrop", False)) or lid.startswith(("z0", "z1"))
+    use_sky_blend = is_sky and (layer_cfg.get("atmospheric_edge_blend") is not False)
+    if use_sky_blend:
+        return {
+            "mode": "atmospheric_sky_blend",
+            "atmospheric_edge_blend": True,
+            "preserve_crisp_edge": False,
+            "feather_bottom": float(layer_cfg.get("edge_feather_bottom", 0.16)),
+            "feather_top": float(layer_cfg.get("edge_feather_top", 0.08)),
+            "blend_tint": str(layer_cfg.get("blend_tint", "#1B262B")),
+            "emission_strength": min(float(layer_cfg.get("emission_strength", 0.88)), 0.92),
+            "cardstock_mm": 0.0,
+        }
+    return {
+        "mode": "tactile_papercraft",
+        "atmospheric_edge_blend": False,
+        "preserve_crisp_edge": True,
+        "feather_bottom": 0.0,
+        "feather_top": 0.0,
+        "blend_tint": str(layer_cfg.get("night_tint") or "#192226"),
+        "emission_strength": float(layer_cfg.get("emission_strength", 0.0)),
+        "cardstock_mm": float(layer_cfg.get("cardstock_mm", 3.5)),
+    }
+
+
+def compile_prop_impulse_bursts(
+    layer_id: str,
+    sway_cfg: dict[str, Any] | None,
+    action_events: list[dict[str, Any]] | None = None,
+) -> list[list[float]]:
+    """Merge explicit wind_sway bursts with impulse bursts derived from shared action_events (B03)."""
+    merged: list[list[float]] = [
+        [float(b[0]), float(b[1]), float(b[2])]
+        for b in ((sway_cfg or {}).get("bursts") or [])
+        if isinstance(b, (list, tuple)) and len(b) >= 3
+    ]
+    for ev in action_events or []:
+        if not isinstance(ev, dict) or str(ev.get("target_prop", "")) != layer_id:
+            continue
+        times = ev.get("times_sec") if isinstance(ev.get("times_sec"), list) else (
+            [ev["time_sec"]] if "time_sec" in ev else []
+        )
+        dur = float(ev.get("impulse_dur_sec", 1.8))
+        amp = float(ev.get("impulse_amp_deg", 10.5))
+        for raw_t in times:
+            t0 = round(float(raw_t), 4)
+            if not any(abs(b[0] - t0) <= 0.01 for b in merged):
+                merged.append([t0, round(t0 + dur, 4), amp])
+    merged.sort(key=lambda b: b[0])
+    return merged
 
 
 def hex_to_linear_rgb(hex_color: str) -> tuple[float, float, float]:
@@ -200,6 +258,10 @@ def build_cutout_material(
     saturation: float = 0.96,
     rim_boost: float = 0.0,
     roughness: float = 0.92,
+    atmospheric_edge_blend: bool = False,
+    edge_feather_bottom: float = 0.16,
+    edge_feather_top: float = 0.08,
+    blend_tint_hex: str = "#1B262B",
 ) -> bpy.types.Material:
     """Build a matte painted cardstock shader using fast Transparent+Diffuse alpha cutout."""
     mat = bpy.data.materials.new(name=name)
@@ -229,14 +291,58 @@ def build_cutout_material(
         nt.links.new(color_socket, mix_tint.inputs[6])
         color_socket = mix_tint.outputs[2]
 
+    edge_mask_socket = None
+    if atmospheric_edge_blend:
+        tc_edge = nt.nodes.new("ShaderNodeTexCoord")
+        sep_edge = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc_edge.outputs["UV"], sep_edge.inputs["Vector"])
+
+        edge_ramp = nt.nodes.new("ShaderNodeValToRGB")
+        edge_ramp.color_ramp.interpolation = "B_SPLINE"
+        b_stop = max(0.02, min(0.45, float(edge_feather_bottom)))
+        t_stop = min(0.98, max(0.55, 1.0 - float(edge_feather_top)))
+        edge_ramp.color_ramp.elements[0].position = 0.0
+        edge_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        e_lo = edge_ramp.color_ramp.elements.new(b_stop)
+        e_lo.color = (1.0, 1.0, 1.0, 1.0)
+        e_hi = edge_ramp.color_ramp.elements.new(t_stop)
+        e_hi.color = (1.0, 1.0, 1.0, 1.0)
+        edge_ramp.color_ramp.elements[3].position = 1.0
+        edge_ramp.color_ramp.elements[3].color = (0.0, 0.0, 0.0, 1.0)
+        nt.links.new(sep_edge.outputs["Y"], edge_ramp.inputs["Fac"])
+        edge_mask_socket = edge_ramp.outputs["Color"]
+
+        # Blend vertical edges softly into atmospheric horizon tint (B04 Z0/Z1).
+        inv_mask = nt.nodes.new("ShaderNodeMath")
+        inv_mask.operation = "SUBTRACT"
+        inv_mask.inputs[0].default_value = 1.0
+        nt.links.new(edge_mask_socket, inv_mask.inputs[1])
+
+        atmo_mix = nt.nodes.new("ShaderNodeMix")
+        atmo_mix.data_type = "RGBA"
+        atmo_mix.blend_type = "MIX"
+        br, bg, bb = hex_to_linear_rgb(blend_tint_hex)
+        atmo_mix.inputs[7].default_value = (br, bg, bb, 1.0)
+        nt.links.new(inv_mask.outputs["Value"], atmo_mix.inputs["Factor"])
+        nt.links.new(color_socket, atmo_mix.inputs[6])
+        color_socket = atmo_mix.outputs[2]
+
     out = nt.nodes.new("ShaderNodeOutputMaterial")
 
     if is_emissive_backdrop:
-        # Sky/clouds backdrop emits its own backlit amber paper glow subtly + receives diffuse.
+        # Sky/clouds backdrop emits its own backlit amber paper glow subtly + atmospheric edge feather.
         emit = nt.nodes.new("ShaderNodeEmission")
-        emit.inputs["Strength"].default_value = emission_strength if emission_strength > 0 else 0.95
+        emit.inputs["Strength"].default_value = emission_strength if emission_strength > 0 else 0.88
         nt.links.new(color_socket, emit.inputs["Color"])
-        nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+        if edge_mask_socket is not None:
+            transp_sky = nt.nodes.new("ShaderNodeBsdfTransparent")
+            mix_sky = nt.nodes.new("ShaderNodeMixShader")
+            nt.links.new(edge_mask_socket, mix_sky.inputs["Fac"])
+            nt.links.new(transp_sky.outputs["BSDF"], mix_sky.inputs[1])
+            nt.links.new(emit.outputs["Emission"], mix_sky.inputs[2])
+            nt.links.new(mix_sky.outputs["Shader"], out.inputs["Surface"])
+        else:
+            nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
         return mat
 
     diff = nt.nodes.new("ShaderNodeBsdfDiffuse")
@@ -255,9 +361,17 @@ def build_cutout_material(
         nt.links.new(emit.outputs["Emission"], add_s.inputs[1])
         surface_shader = add_s.outputs["Shader"]
 
+    alpha_socket = tex.outputs["Alpha"]
+    if edge_mask_socket is not None:
+        m_alpha = nt.nodes.new("ShaderNodeMath")
+        m_alpha.operation = "MULTIPLY"
+        nt.links.new(tex.outputs["Alpha"], m_alpha.inputs[0])
+        nt.links.new(edge_mask_socket, m_alpha.inputs[1])
+        alpha_socket = m_alpha.outputs["Value"]
+
     transp = nt.nodes.new("ShaderNodeBsdfTransparent")
     mix_alpha = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(tex.outputs["Alpha"], mix_alpha.inputs["Fac"])
+    nt.links.new(alpha_socket, mix_alpha.inputs["Fac"])
     nt.links.new(transp.outputs["BSDF"], mix_alpha.inputs[1])
     nt.links.new(surface_shader, mix_alpha.inputs[2])
     nt.links.new(mix_alpha.outputs["Shader"], out.inputs["Surface"])
@@ -554,22 +668,28 @@ def build_stage_from_config(
         )
 
     analytic_sources: list[dict[str, Any]] = []
+    stage_events = list(stage_cfg.get("action_events") or [])
 
     # Cutout Z layers (Z0..Z5)
     for lcfg in stage_cfg.get("layers", []):
         if lcfg.get("visible", True) is False:
             continue
         lid = lcfg["id"]
+        blend_prof = compute_layer_blend_profile(lcfg)
         mat = build_cutout_material(
             f"{lid}_Mat",
             lcfg["asset"],
             is_emissive_backdrop=bool(lcfg.get("is_sky_backdrop", False)),
-            emission_strength=float(lcfg.get("emission_strength", 0.0)),
+            emission_strength=blend_prof["emission_strength"] if blend_prof["atmospheric_edge_blend"] else float(lcfg.get("emission_strength", 0.0)),
             night_tint_hex=lcfg.get("night_tint"),
             tint_factor=float(lcfg.get("tint_factor", 0.0)),
             value_scale=float(lcfg.get("value_scale", 1.0)),
             saturation=float(lcfg.get("saturation", 0.95)),
             rim_boost=float(lcfg.get("rim_boost", 0.0)),
+            atmospheric_edge_blend=blend_prof["atmospheric_edge_blend"],
+            edge_feather_bottom=blend_prof["feather_bottom"],
+            edge_feather_top=blend_prof["feather_top"],
+            blend_tint_hex=blend_prof["blend_tint"],
         )
         piv = tuple(lcfg.get("pivot_uv", [0.5, 0.0]))
         obj = create_textured_card_plane(
@@ -579,7 +699,7 @@ def build_stage_from_config(
             height_m=float(lcfg["height_m"]),
             pivot_uv=(float(piv[0]), float(piv[1])),
             material=mat,
-            cardstock_mm=float(lcfg.get("cardstock_mm", 0.0)),
+            cardstock_mm=0.0 if blend_prof["atmospheric_edge_blend"] else float(lcfg.get("cardstock_mm", 0.0)),
             cast_shadow=bool(lcfg.get("cast_shadow", True)),
         )
         pos = lcfg.get("pos", [0.0, float(lcfg.get("z_depth_y", 4.0)), 0.0])
@@ -635,11 +755,12 @@ def build_stage_from_config(
 
         # Optional 12 FPS ("on twos") gentle wind sway or timed pendulum bursts around stem/cord pivot.
         sway = lcfg.get("wind_sway")
-        if sway:
-            amp_deg = float(sway.get("amplitude_deg", 2.0))
-            period = float(sway.get("period_sec", 3.6))
-            phase = float(sway.get("phase_rad", 0.0))
-            bursts = sway.get("bursts") or []
+        bursts = compile_prop_impulse_bursts(lid, sway, stage_events)
+        if sway or bursts:
+            scfg = sway or {}
+            amp_deg = float(scfg.get("amplitude_deg", 0.0 if bursts else 2.0))
+            period = float(scfg.get("period_sec", 0.85 if bursts else 3.6))
+            phase = float(scfg.get("phase_rad", 0.0))
             fps = float(scene.render.fps)
             if abs(amp_deg) > 1e-4 or bursts:
                 amp = math.radians(amp_deg)
