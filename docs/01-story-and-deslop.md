@@ -4,13 +4,15 @@ Panduan operasional penulisan naskah `script.yaml` di `PCHKM`. Menggabungkan str
 
 ---
 
-## 1. Format & Target Kata
+## 1. Format & Panduan Durasi (`A01`)
 
-| Format | Struktur | Total Kata | Target Durasi (~115 wpm) | Batas Keras |
+Durasi, jumlah kata, dan jumlah part mengikuti kebutuhan cerita. Angka kata/durasi di bawah adalah **panduan referensi (~115 wpm)**, bukan syarat wajib; yang mengikat secara teknis hanyalah batas keras Shorts `<= 2:55` (`175s`).
+
+| Profil | Struktur | Panduan Kata (Referensi) | Panduan Durasi (Referensi) | Batas Teknis Keras |
 |---|---|---|---|---|
-| **One-Shot Short (9:16)** | 1 cerita tuntas dalam 1 part | **280-320 kata** | 2:30-2:50 | **<= 2:55** |
-| **Serial Part (9:16)** | 3 sampai 4 part per episode | **1.100-1.300 kata / ep** | 2:30-2:50 / part | **<= 2:55 / part** |
-| **Long-Form (16:9)** | Cold Open + Part 1-4 (tanpa hook jembatan) + Epilog eksklusif | ~1.300-1.600 kata | ~11-14 menit | Tidak boleh 100% kompilasi ulang Shorts |
+| **One-Shot Short (`oneshot_9x16`)** | 1 cerita tuntas dalam 1 file | ~280-320 kata | ~2:30-2:50 | **<= 2:55 (`175s`)** |
+| **Serial Part (`serial_part_9x16`)** | Beberapa part per episode | ~1.100-1.300 kata / ep | ~2:30-2:50 / part | **<= 2:55 (`175s`) / part** |
+| **Long-Form (`longform_16x9`)** | Cold Open + Part 1-4 (tanpa hook jembatan) + Epilog eksklusif | ~1.300-1.600 kata | Mengikuti cerita | Tidak boleh 100% kompilasi ulang Shorts |
 
 Aturan sudut pandang:
 - Pakai orang pertama (**"aku"**) yang tenang, intim, membumi, seperti orang bercerita pelan di teras desa pada malam hari.
@@ -18,9 +20,9 @@ Aturan sudut pandang:
 
 ---
 
-## 2. Alur 4 Langkah Horor & Fair-Play Clues
+## 2. Variasi Struktur Cerita (`A03`) & Fair-Play Clues
 
-Setiap unit cerita (one-shot maupun eskalasi per episode) mengikuti 4 langkah konkret:
+Pilih struktur cerita yang sesuai dengan kebutuhan naskah (*slow-burn*, misteri, psikologis, folklor, tragedi, perjumpaan supranatural, non-linear, atau *open-ended*). Tidak ada satu formula wajib. Sebagai salah satu struktur referensi, alur 4 langkah berikut dapat digunakan:
 
 1. **Anomali konkret di tengah rutinitas wajar:** Masalah langsung terasa lewat benda, suara, atau aturan kampung yang melenceng (contoh: piring sesajen hangat di kamar kosong, suara kentongan jam 01:17 padahal ronda sudah bubar).
 2. **Penyangkalan rasional:** Tokoh menafsirkan secara masuk akal dulu (dikira kucing, tetangga lupa mematikan lampu, atau salah dengar). Ini membangun kepercayaan penonton sebelum ketakutan naik.
@@ -62,7 +64,7 @@ Selalu revisi dari lapisan terdalam ke permukaan. Jangan memoles diksi pada adeg
 
 ### Lapis 2: Craft & Pacing
 - Tandai setiap rentang >25 detik yang isinya hanya narasi pasif tanpa aksi visual atau dialog. Potong atau ganti dengan aksi fisik yang bisa dianimasikan di rig papercraft.
-- Pastikan tiap shot visual dirancang maksimal **3-4 detik** sebelum berganti kamera, ekspresi, atau gestur tangan/kepala.
+- Pastikan tiap shot memiliki perubahan bermakna (kamera, ekspresi, gestur, atau informasi baru); patokan ~3-4 detik hanya panduan referensi, sedangkan *intentional hold* (`suspense-hold`) diperbolehkan selama disengaja dan tercatat.
 
 ### Lapis 3: Prosa & Antislop Copywriting (Bahasa Indonesia)
 - **Larangan keras em dash (`U+2014`) dan double hyphen (`--`)** di seluruh `script.yaml`, `styles.yaml`, `publish.md`, dan subtitle. Pakai titik, koma, titik dua, atau jeda baris.

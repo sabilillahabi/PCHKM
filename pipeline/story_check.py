@@ -1,14 +1,14 @@
 """Deterministic Indonesian horror story format & 3-layer de-slop checker (RULES.md Section 3).
 
 Checks:
-1. Word counts (One-Shot 280-320 words; Serial 1100-1300 words across 3-4 parts).
+1. Story-driven duration guidance (A01: One-Shot ~280-320w & Serial ~1100-1300w logged as non-blocking notes).
 2. Zero em dashes (U+2014) and zero double hyphens (--) anywhere in script/styles.
 3. Indonesian banned horror cliches & generic AI-slop patterns (negative parallelism,
    3+ forced staccato lines, leaked meta labels HOOK:/ACT 2:/**bold**).
 4. Pacing rules: passive monologue runs > 25s without action/dialog/shot change,
    forbidden `visual: black` or `text_card` in Shorts, slow-style cap (<= 3 per part),
    and Serial differentiation flags (`shorts_only` on Part 2-4, `long_only` for 16:9).
-5. Verdict gate: APPROVE | CONCERNS | REJECT.
+5. Verdict gate: APPROVE | CONCERNS | REJECT (plus non-blocking `notes`).
 """
 
 from __future__ import annotations
@@ -48,24 +48,28 @@ def check_story(ep: Episode) -> dict[str, Any]:
     """Run deterministic format, pacing, and Indonesian de-slop checks on an episode."""
     rejects: list[str] = []
     concerns: list[str] = []
+    notes: list[str] = []
 
     # 1. Channel voice locks & slow-style cap (<= 3 per part)
     rejects.extend(validate_channel_voice_locks(ep))
     rejects.extend(validate_slow_style_caps(ep))
 
-    # 2. Word count & part structure checks
+    # 2. Story-driven duration guidance (A01): word counts & part counts are non-blocking notes.
+    # Technical hard duration cap (<= 2:55 / 175s for Shorts) is enforced in pipeline/review.py.
     all_words = sum(count_words(b.text) for b in ep.beats)
     parts_seen = sorted({b.part for b in ep.beats})
     if ep.format == "oneshot":
         if not (240 <= all_words <= 360):
-            concerns.append(f"Total kata one-shot = {all_words} (target ideal 280-320 kata, batas toleransi 240-360).")
+            notes.append(
+                f"A01 guidance: total kata one-shot = {all_words} (referensi ~280-320 kata; durasi mengikuti cerita, batas teknis Shorts <= 2:55 di review)."
+            )
         if len(parts_seen) > 1:
             rejects.append(f"Format oneshot hanya boleh 1 part (ditemukan {len(parts_seen)} part).")
     else:
         if not (950 <= all_words <= 1450):
-            concerns.append(f"Total kata serial = {all_words} (target ideal 1100-1300 kata).")
+            notes.append(f"A01 guidance: total kata serial = {all_words} (referensi ~1100-1300 kata).")
         if not (3 <= len(parts_seen) <= 4):
-            concerns.append(f"Serial idealnya 3-4 part per episode (ditemukan {len(parts_seen)} part).")
+            notes.append(f"A01 guidance: serial biasanya 3-4 part per episode (ditemukan {len(parts_seen)} part).")
         # Serial differentiation check: Part 2+ should have shorts_only bridge, episode should have long_only.
         for p_num in parts_seen:
             pbeats = ep.part_beats(p_num, mode="shorts")
@@ -144,4 +148,5 @@ def check_story(ep: Episode) -> dict[str, Any]:
         "verdict": verdict,
         "rejects": rejects,
         "concerns": concerns,
+        "notes": notes,
     }

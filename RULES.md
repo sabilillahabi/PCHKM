@@ -53,7 +53,7 @@ Ken Burns 2D (zoom/pan pada gambar statis) dan video generator AI (Wan 2.2 / Com
 - Sebelum generate gambar AI, susun maket panggung 3D di Blender untuk setiap shot: kedalaman Z (`Z0` sampai `Z5`), plane kabut antar-layer, sumber cahaya (backlight ufuk, cahaya bulan, senter/teplok), dan jalur kamera 3D (`dolly`, `truck`, `pan`, `tilt`, `lens`, `dof`).
 - Kamera `9:16` dan `16:9` dirender langsung dari panggung 3D yang sama tanpa crop 2D paksa.
 - **Aturan Overscan 16:9 (Hasil Review Demo V2 Bil):** Sebelum kamera dolly/zoom masuk (`start_pos`), seluruh layer latar horizontal (`Z0`, `Z1`, `Z2`) wajib memiliki lebar fisik minimal **1.25x lebar frustum kamera `16:9`** (dan bingkai samping `Z3`/`Z5` menutup pinggir) agar tepi potongan panggung teater tidak pernah terlihat di awal shot. Diverifikasi otomatis oleh `camera_rig.validate_camera_overscan()`.
-- Durasi 1 shot naratif target maksimal **3 sampai 4 detik** sebelum ada pergantian sudut kamera, perubahan ekspresi, atau aksi bermakna.
+- **Ritme Perubahan Visual (Panduan Referensi, `A04`):** Audit perubahan bermakna dalam shot (aksi, ekspresi, informasi, atau framing; patokan ~3-4 detik hanya panduan referensi, bukan batas keras). Penahanan tensi (*intentional hold* / `suspense-hold`) diperbolehkan selama disengaja dan dicatat di shot list.
 
 ### 2.2 Tahap 2: Modular Assets & Master-Anchored Character Articulation Sheets (`#FFFFFF`)
 Per scene dan per karakter, aset digenerate terpisah agar animasi natural dan tidak kaku:
@@ -72,9 +72,9 @@ Per scene dan per karakter, aset digenerate terpisah agar animasi natural dan ti
 5. **Auto-Slicer Anti-Halo (`asset_slicer.py`):** Flood-fill `#FFFFFF` dari tepi + erosi alpha 1-2px + darkening tepi netral untuk menghilangkan 100% halo putih pada adegan malam, lalu ekspor `rig_anchors.json` + overlay verifikasi sendi.
 
 ### 2.3 Tahap 3: 24 FPS Hybrid Stop-Motion Rig & Render (`engine/render_shot.py`)
-- **Standar Framerate Final (LOCKED oleh Bil):** **24 FPS Hybrid (CFR 24.000 fps)**:
+- **Standar Framerate Final (LOCKED oleh Bil, berlaku sejak awal untuk semua output final):** **24 FPS Hybrid (CFR 24.000 fps)**:
   - Seluruh gerak rig karakter, ekspresi wajah/kedipan, ayunan daun/ranting, sorot senter, dan kabut berjalan pada **12 FPS ("on twos", ditahan tepat 2 frame)**.
-  - Gerak kamera 3D (slow dolly, truck, pan) berjalan halus pada **24 FPS ("on ones")** untuk menghilangkan stutter kamera di layar ponsel sambil mempertahankan rasa stop-motion kertas yang taktil.
+  - Gerak kamera 3D (slow dolly, truck, pan) berjalan halus pada **24 FPS ("on ones", `--stride 1`)** untuk menghilangkan stutter kamera di layar ponsel sambil mempertahankan rasa stop-motion kertas yang taktil. `--stride 2` hanya diperbolehkan untuk mode `preview` internal, bukan output final.
   - File MP4 akhir wajib **Constant Frame Rate (`-r 24 -vsync cfr`, GOP 48, H.264 High `yuv420p`, AAC 48 kHz)** agar 100% aman untuk YouTube, Shorts, TikTok, IG Reels, dan FB Reels tanpa risiko transcode glitch atau desync audio.
 - **Kualitas Gerak Stop-Motion:** Dilarang gerak linear mekanik. Gunakan kurva *ease-in/ease-out* yang tegas, *micro-hold* tegang sebelum aksi mendadak, kedipan mata natural, napas halus di torso, dan sorot senter volumetrik lembut (dengan tekstur debu/kabut) yang di-parent langsung ke tangan.
 - **Aturan Wajib Cycles:** `transparent_max_bounces >= 24` agar tumpukan layer kertas + kabut tidak pernah menghasilkan kotak hitam; aktifkan `use_persistent_data = True`; gunakan denoiser (OpenImageDenoise / GPU) untuk render final 1080×1920 dan 1920×1080.
@@ -85,10 +85,10 @@ Per scene dan per karakter, aset digenerate terpisah agar animasi natural dan ti
 ## 3. Standar Cerita, Struktur Konflik & De-Slop Naratif
 
 ### 3.1 Struktur & Durasi
-- **Serial (per episode):** 3 sampai 4 part; total **1.100-1.300 kata** (~10-11 menit di ~115 wpm). Tiap part **2:30-2:50**, wajib **<= 2:55** (batas YouTube Shorts).
-- **One-Shot Short:** 1 cerita tuntas dalam satu file 9:16, **280-320 kata**, target **2:30-2:50**, wajib **<= 2:55**.
+- **Story-Driven Duration (`A01`):** Durasi dan jumlah kata mengikuti kebutuhan cerita (target ~280-320 kata / ~2:30-2:50 untuk One-Shot, atau ~1.100-1.300 kata / 3-4 part untuk Serial hanyalah **panduan referensi**, bukan syarat wajib). Jika cerita melampaui durasi format pendek, pilih format yang sesuai (misalnya serial multi-part atau long-form 16:9) daripada memaksa tempo atau memotong adegan penting.
+- **Batas Teknis Format Shorts (Keras):** Setiap video/part `9:16` Shorts wajib **<= 2:55 (`175s`)** (batas teknis internal YouTube Shorts di `pipeline/review.py`).
 - **Sudut pandang:** Orang pertama ("aku") yang intim, lokal, tenang tapi tegang, seperti orang bercerita pelan di malam hari.
-- **Alur 4 Langkah Horor (per unit/eskalasi):**
+- **Variasi Struktur Naratif (`A03`, Referensi):** Pilih struktur cerita yang paling sesuai dengan naskah (*slow-burn*, misteri, psikologis, folklor desa, tragedi, perjumpaan supranatural, non-linear, atau *open-ended*). Salah satu pola referensi yang terbukti efektif untuk horor singkat adalah alur 4 langkah:
   1. **Anomali konkret** di tengah rutinitas wajar (atau pelanggaran *pantangan* yang dijelaskan dengan bahasa desa sehari-hari).
   2. **Penyangkalan rasional** / salah tafsir wajar dari tokoh.
   3. **Eskalasi & biaya nyata** (ancaman fisik/psikologis makin dekat, bukan cuma suasana sedih).
@@ -170,5 +170,5 @@ Sebelum `script.yaml` dikunci untuk TTS dan Blocking, naskah wajib diaudit dari 
 - **Media episode tidak masuk `main`.** Audio, aset modular generate, MP4, dan cache diabaikan di `.gitignore`. Hanya gambar referensi style lock (`assets/style_refs/ref_graveyard_couple.jpg` + `style_lock.json`) yang ikut tercatat di repo.
 - **Wajib Skeleton & Visual Mute Review:**
   1. Sebelum animasi, cek **pose & skeleton overlay** karakter: kedua tangan terlihat natural, sambungan bahu/siku/pinggul/lutut rapat, dan warna karakter menyatu dengan atmosfer diorama.
-  2. Sebelum rilis, jalankan `pchkm.py review` (LUFS, TP, bed gap, wpm, opening audio 0-3s, durasi <= 2:55, CFR 24 fps) DAN inspeksi contact sheet + preview **dalam kondisi mute tanpa subtitle** (*Story-led horror visibility gate*) untuk memastikan ancaman, komposisi, dan rasa papercraft terbaca jelas tanpa bantuan teks.
+  2. Sebelum rilis, jalankan `pchkm.py review` (Three-Layer QC sesuai [docs/06-shared-schema.md](docs/06-shared-schema.md): `technical` mencakup LUFS, TP, bed gap, wpm, opening audio 0-3s, durasi <= 2:55, CFR 24 fps; `creative` mencakup inspeksi contact sheet + playback dalam kondisi mute tanpa subtitle oleh reviewer independen; `market` boleh `NOT_EVALUATED` saat rilis). `technical` dan `creative` wajib `PASS` dan terikat hash output final sebelum publish.
 - **Jangan pernah memalsukan angka:** Semua angka durasi, wpm, LUFS, true peak, FPS, dan skor QA harus berasal langsung dari output skrip/ffprobe.

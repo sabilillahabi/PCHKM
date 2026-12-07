@@ -44,7 +44,7 @@ Semua poin di bawah berasal dari kegagalan atau temuan nyata selama produksi Kem
 12. **Hook awal pasif + judul bocor membunuh retensi.**
     Eps 2 Part 2 (*"Mbah Karto Akhirnya Menyebut Namanya: Sumirah"*) jatuh ke Stayed 35,48% karena judul memberi jawaban dan 40-50 detik awal hanya backstory. Bandingkan dengan Eps 1 Part 2 (Stayed 85,55%, APV 100,67%, 5.355 views) yang membuka langsung dengan kematian ganjil + rahasia warga.
 13. **Menit 1:00-1:35 adalah titik drop utama jika visual berulang atau monolog panjang.**
-    Solusi wajib: Midpoint Re-hook di menit 1:00-1:20, perubahan state tiap 30-40 detik, dan durasi shot maks 3-4 detik.
+    Solusi: Midpoint Re-hook di menit 1:00-1:20, perubahan state/informasi secara bermakna (target perubahan tiap ~3-4 detik hanya panduan referensi; *intentional hold* / `suspense-hold` sah bila disengaja dan tercatat).
 14. **Tempo ~85 wpm terlalu lambat; patokan final = ~115 wpm (110-130 wpm).**
     Terlalu banyak arahan "pelan/jeda panjang" menyeret wpm jatuh. Pisahkan perubahan *ekspresi/emosi* (boleh sering) dari arahan *perlambatan tempo* (maks 3 baris per part). Gunakan `repace` (maks `1.25`) lalu kunci `tts.locked: true`.
 15. **Jangan pernah merender tanpa `sound.yaml` dan jangan pakai aset CC BY-SA.**

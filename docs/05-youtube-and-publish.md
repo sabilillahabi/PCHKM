@@ -15,8 +15,8 @@ Data audit YouTube Studio Kemenyan Malam membuktikan: setiap part didistribusika
    - Kalimat pertama langsung melempar anomali atau taruhan konkret tanpa mengandaikan penonton sudah menonton part sebelumnya.
 2. **Midpoint Re-hook (Menit 1:00-1:20):**
    - Titik rawan drop penonton di Shorts horor. Wajib ada perubahan energi nyata: suara entitas baru, kejadian fisik di rig, atau 1-2 detik hening total diikuti SFX hit.
-3. **Perubahan State Tiap 30-40 Detik & Shot <= 3-4 Detik:**
-   - Tidak ada monolog jalan kaki datar >25 detik. Kamera 3D dan pose rig terus berkembang mengikuti cerita.
+3. **Perubahan State & Progresi Visual Bermakna (`A04`):**
+   - Tidak ada monolog jalan kaki datar >25 detik tanpa perkembangan aksi, ekspresi, informasi, atau framing. Tidak ada batas kaku `3-4 detik` per shot; perubahan tiap 3-4 detik hanya panduan referensi, dan *intentional hold* (`suspense-hold`) diperbolehkan selama disengaja dan tercatat.
 4. **Ending Potong Ketat (0,5-0,8 Detik):**
    - Potong video 0,5-0,8 detik setelah kata terakhir + SFX hit puncak. Tanpa layar "Bersambung", tanpa ekor hening panjang agar penonton terdorong *rewatch* atau langsung ke kolom komentar.
 
