@@ -93,6 +93,7 @@ python3 pchkm.py sound <story> <ep>                          # Mix master audio 
 python3 pchkm.py mux <story> <ep> --shots ... --audio ... --out ...  # Gabung shot + audio + SRT + watermark ke MP4 CFR 24 fps
 python3 pchkm.py covers --still <png> --out <jpg> --kind thumb16 --text "..."  # Buat thumbnail 16:9 / cover part 9:16
 python3 pchkm.py review <story> <ep> [--video <mp4>]         # QA 3 lapis (Technical/Creative/Market) + mute contact sheet
+python3 pchkm.py release-check <story> <ep> [--video <mp4>]  # Release gate ketat: wajib Technical + Creative PASS terikat hash
 ```
 
 ---

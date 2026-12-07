@@ -14,7 +14,8 @@ Commands:
   sound           Build -14 LUFS master audio stem mix with silent beats & causal SFX
   mux             Concatenate shots + audio + clean SRT + watermark into CFR 24 fps MP4
   covers          Generate 16:9 hook thumbnail and/or minimal 9:16 part cover
-  review          Full pre-release QA gate (CFR 24, LUFS, TP, 0-3s audio, de-slop, SEO, mute sheet)
+  review          Run Three-Layer QC gate (Technical/Creative/Market) & mute contact sheet
+  release-check   Enforce blocking Technical + Creative hash-bound release gate
 """
 
 from __future__ import annotations
@@ -156,11 +157,22 @@ def main() -> int:
     p_cov.add_argument("--text", required=True, help="Hook text (thumb16) or Episode title (cover9)")
     p_cov.add_argument("--part-label", default="PART 1")
 
-    p_rev = sub.add_parser("review", help="Run full pre-release QA gate & mute contact sheet")
-    p_rev.add_argument("story")
-    p_rev.add_argument("ep")
-    p_rev.add_argument("--video", type=pathlib.Path, default=None)
-    p_rev.add_argument("--long", action="store_true", help="Review as 16:9 Long-form (disables 2:55 Short cap)")
+    for sub_name, help_msg in (
+        ("review", "Run Three-Layer QC gate & mute contact sheet"),
+        ("release-check", "Enforce full Technical + Creative hash-bound release gate"),
+    ):
+        p_rev = sub.add_parser(sub_name, help=help_msg)
+        p_rev.add_argument("story")
+        p_rev.add_argument("ep")
+        p_rev.add_argument("--video", type=pathlib.Path, default=None)
+        p_rev.add_argument("--audio", type=pathlib.Path, default=None)
+        p_rev.add_argument("--subtitle", type=pathlib.Path, default=None)
+        p_rev.add_argument("--creative-qc", type=pathlib.Path, default=None)
+        p_rev.add_argument("--market-qc", type=pathlib.Path, default=None)
+        p_rev.add_argument("--maker", default="agoy")
+        p_rev.add_argument("--release-gate", action="store_true", help="Require full Technical + Creative PASS for exit 0")
+        p_rev.add_argument("--out-json", type=pathlib.Path, default=None)
+        p_rev.add_argument("--long", action="store_true", help="Review as 16:9 Long-form (disables 2:55 Short cap)")
 
     args = parser.parse_args()
     if args.cmd == "check-repo":
@@ -259,13 +271,37 @@ def main() -> int:
         print(json.dumps(res, indent=2))
         return 0
 
-    if args.cmd == "review":
+    if args.cmd in {"review", "release-check"}:
         from pipeline.common import load_episode
         from pipeline.review import review_episode
+
+        def _read_qc_file(p: pathlib.Path | None) -> dict | None:
+            if p is None or not p.exists():
+                return None
+            loaded = yaml.safe_load(p.read_text(encoding="utf-8"))
+            return loaded if isinstance(loaded, dict) else {"status": "INVALID"}
+
         ep = load_episode(args.story, args.ep)
-        rep = review_episode(ep, video_mp4=args.video, is_short=not args.long)
-        print(json.dumps(rep, indent=2, ensure_ascii=False))
-        return 0 if rep["pass"] else 1
+        creative_qc = _read_qc_file(args.creative_qc)
+        market_qc = _read_qc_file(args.market_qc)
+        rep = review_episode(
+            ep,
+            video_mp4=args.video,
+            is_short=not args.long,
+            audio_path=args.audio,
+            subtitle_path=args.subtitle,
+            creative_qc=creative_qc,
+            market_qc=market_qc,
+            maker=args.maker,
+        )
+        out_str = json.dumps(rep, indent=2, ensure_ascii=False)
+        if args.out_json is not None:
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(out_str + "\n", encoding="utf-8")
+        print(out_str)
+        if args.cmd == "release-check" or args.release_gate:
+            return 0 if rep["release_gate"]["ready_to_publish"] else 1
+        return 0 if rep["qc"]["technical"]["status"] == "PASS" else 1
 
     return 1
 

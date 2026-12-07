@@ -303,7 +303,8 @@ class Episode:
 
 def load_episode(slug: str, ep: str | int, stories_root: pathlib.Path | None = None) -> Episode:
     """Load story.yaml, script.yaml, optional styles.yaml & sound.yaml for an episode."""
-    sroot = stories_root or STORIES_DIR
+    env_stories = os.environ.get("PCHKM_STORIES_DIR")
+    sroot = stories_root or (pathlib.Path(env_stories) if env_stories else STORIES_DIR)
     story_dir = sroot / slug
     ep_name = f"ep{int(ep):02d}" if str(ep).isdigit() else str(ep)
     ep_dir = story_dir / "episodes" / ep_name

@@ -1,17 +1,24 @@
-"""Unified episode QA gate: CFR 24 fps, <=2:55 Shorts cap, -14 LUFS, 0-3s audio, de-slop, YouTube SEO, & Mute Contact Sheet.
+"""Unified Three-Layer QC & Release Gate for PCHKM (V3 Locked Shared Schema).
 
-Implements RULES.md Section 6:
-- Every reported metric comes directly from ffprobe / ffmpeg ebur128 / opening_audio_check.
-- Generates a visual Mute Review Contact Sheet (no subtitles required) so horror readability,
-  cardstock look, and character articulation can be verified directly by eye.
+Implements docs/06-shared-schema.md & RULES.md Section 6:
+- Three independent sections: `technical`, `creative`, `market` (lowercase keys).
+- Locked status values: PASS, PENDING_REVIEW, NEEDS_FIX, NOT_EVALUATED (Market only).
+- Mandatory finding fields: timestamp, severity (critical|major|minor), evidence, decision, reviewer (!= maker).
+- Hash-bound QC PASS: every PASS binds to `bundle_sha256` over final media/audio/subtitle/manifests.
+- Any change in outputs invalidates QC PASS back to PENDING_REVIEW and blocks publish.
+- Tracks total production lead time from approved script to ready-to-publish.
 """
 
 from __future__ import annotations
 
+import datetime
+import hashlib
+import json
 import pathlib
 import tempfile
 from typing import Any
 
+import yaml
 from PIL import Image, ImageDraw
 
 from engine.opening_audio_check import check_opening_audio
@@ -25,6 +32,255 @@ SHORTS_HARD_MAX_SEC = 175.0
 LUFS_TARGET = -14.0
 LUFS_TOL = 1.0
 TP_MAX_DBTP = -1.5
+
+SCHEMA_VERSION = "v3-locked"
+QC_SECTIONS = ("technical", "creative", "market")
+QC_STATUSES = ("PASS", "PENDING_REVIEW", "NEEDS_FIX", "NOT_EVALUATED")
+FINDING_SEVERITIES = ("critical", "major", "minor")
+REQUIRED_FINDING_FIELDS = ("timestamp", "severity", "evidence", "decision", "reviewer")
+
+
+def sha256_file(path: pathlib.Path) -> str:
+    """Return lowercase SHA-256 hex digest of a file."""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def compute_artifact_hashes(
+    ep: Episode,
+    video_mp4: pathlib.Path | None = None,
+    audio_path: pathlib.Path | None = None,
+    subtitle_path: pathlib.Path | None = None,
+) -> dict[str, Any]:
+    """Hash present final outputs and episode manifests into a deterministic bundle SHA-256."""
+    files: dict[str, str] = {}
+    media_candidates: list[tuple[str, pathlib.Path | None]] = [
+        ("video_mp4", video_mp4),
+        ("audio_mix", audio_path),
+        ("subtitle", subtitle_path),
+    ]
+    for key, p in media_candidates:
+        if p is not None and p.exists() and p.is_file():
+            files[key] = sha256_file(p)
+
+    manifest_candidates: list[tuple[str, pathlib.Path]] = [
+        ("story.yaml", ep.story_dir / "story.yaml"),
+        ("script.yaml", ep.dir / "script.yaml"),
+        ("styles.yaml", ep.dir / "styles.yaml"),
+        ("sound.yaml", ep.dir / "sound.yaml"),
+        ("blocking.yaml", ep.dir / "blocking.yaml"),
+        ("rig_anim.yaml", ep.dir / "rig_anim.yaml"),
+        ("publish.md", ep.dir / "publish.md"),
+    ]
+    for key, p in manifest_candidates:
+        if p.exists() and p.is_file():
+            files[key] = sha256_file(p)
+
+    bundle_payload = json.dumps(files, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    bundle_sha256 = hashlib.sha256(bundle_payload).hexdigest()
+    return {
+        "files": files,
+        "bundle_sha256": bundle_sha256,
+    }
+
+
+def make_finding(
+    timestamp: str,
+    severity: str,
+    evidence: str,
+    decision: str = "",
+    reviewer: str = "pchkm-technical-auto",
+) -> dict[str, Any]:
+    """Create a schema-compliant finding dictionary."""
+    if severity not in FINDING_SEVERITIES:
+        raise ValueError(f"Severity tidak valid '{severity}'; wajib salah satu dari {FINDING_SEVERITIES}.")
+    return {
+        "timestamp": str(timestamp),
+        "severity": severity,
+        "evidence": str(evidence),
+        "decision": str(decision),
+        "reviewer": str(reviewer),
+    }
+
+
+def validate_finding(finding: dict[str, Any], maker: str | None = None) -> list[str]:
+    """Validate mandatory finding schema, exact severity casing, and reviewer != maker."""
+    errs: list[str] = []
+    if not isinstance(finding, dict):
+        return ["Finding harus berupa object/mapping."]
+    for field in REQUIRED_FINDING_FIELDS:
+        if field not in finding:
+            errs.append(f"Finding kekurangan field wajib '{field}'.")
+    if errs:
+        return errs
+
+    ts = str(finding.get("timestamp") or "").strip()
+    if not ts:
+        errs.append("Finding `timestamp` tidak boleh kosong.")
+    sev = finding.get("severity")
+    if sev not in FINDING_SEVERITIES:
+        errs.append(f"Finding `severity` tidak valid ({sev!r}); wajib exact lowercase {FINDING_SEVERITIES}.")
+    ev = str(finding.get("evidence") or "").strip()
+    if not ev:
+        errs.append("Finding `evidence` tidak boleh kosong.")
+    if finding.get("decision") is None:
+        errs.append("Finding `decision` tidak boleh null (gunakan string kosong jika belum diputuskan).")
+    rev = str(finding.get("reviewer") or "").strip()
+    if not rev:
+        errs.append("Finding `reviewer` tidak boleh kosong.")
+    elif maker and rev.lower() == maker.strip().lower():
+        errs.append(f"Finding `reviewer` ({rev}) tidak boleh sama dengan pembuat video ({maker}).")
+    return errs
+
+
+def _parse_iso_dt(value: Any) -> datetime.datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return dt
+
+
+def compute_lead_time(lead_time: dict[str, Any] | None) -> dict[str, Any]:
+    """Compute total production lead time from approved script timestamp to ready-to-publish."""
+    src = lead_time if isinstance(lead_time, dict) else {}
+    approved_raw = src.get("script_approved_at")
+    ready_raw = src.get("ready_to_publish_at")
+    approved_dt = _parse_iso_dt(approved_raw)
+    ready_dt = _parse_iso_dt(ready_raw)
+
+    total_sec: float | None = None
+    total_hours: float | None = None
+    if approved_dt is not None and ready_dt is not None:
+        delta = (ready_dt - approved_dt).total_seconds()
+        total_sec = round(delta, 2)
+        total_hours = round(delta / 3600.0, 3)
+
+    return {
+        "script_approved_at": approved_raw if isinstance(approved_raw, str) else None,
+        "ready_to_publish_at": ready_raw if isinstance(ready_raw, str) else None,
+        "total_lead_time_sec": total_sec,
+        "total_lead_time_hours": total_hours,
+    }
+
+
+def evaluate_release_gate(
+    qc: dict[str, Any],
+    current_bundle_sha256: str,
+    maker: str | None = None,
+) -> dict[str, Any]:
+    """Enforce V3 release gate: missing/pending/needs_fix/invalid/stale-hash blocks publish."""
+    reasons: list[str] = []
+
+    if not isinstance(qc, dict):
+        return {
+            "ready_to_publish": False,
+            "reasons": ["QC report tidak valid atau kosong."],
+            "section_statuses": {},
+        }
+
+    for sec_name in ("technical", "creative"):
+        sec = qc.get(sec_name)
+        if not isinstance(sec, dict):
+            reasons.append(f"Section `{sec_name}` hilang (missing QC memblokir publish).")
+            continue
+
+        status = sec.get("status")
+        if status not in QC_STATUSES:
+            reasons.append(f"Section `{sec_name}` punya status tidak valid ({status!r}); memblokir publish.")
+            continue
+        if status == "NOT_EVALUATED":
+            reasons.append(f"Section `{sec_name}` berstatus `NOT_EVALUATED` (tidak sah untuk {sec_name}); memblokir publish.")
+            continue
+
+        findings = sec.get("findings")
+        if findings is None:
+            findings = []
+        if not isinstance(findings, list):
+            reasons.append(f"Section `{sec_name}.findings` harus berupa list.")
+            continue
+
+        if sec_name == "creative":
+            top_rev = str(sec.get("reviewer") or "").strip()
+            if not top_rev:
+                reasons.append("Section `creative.reviewer` kosong (wajib independent reviewer != maker).")
+            elif maker and top_rev.lower() == maker.strip().lower():
+                reasons.append(f"Section `creative.reviewer` ({top_rev}) tidak boleh sama dengan maker ({maker}).")
+
+        for idx, f in enumerate(findings):
+            ferrs = validate_finding(f, maker=maker)
+            for fe in ferrs:
+                reasons.append(f"{sec_name}.findings[{idx}]: {fe}")
+            if status == "PASS" and isinstance(f, dict) and not str(f.get("decision") or "").strip():
+                reasons.append(
+                    f"{sec_name}.findings[{idx}] masih belum punya `decision`; status tidak boleh `PASS`."
+                )
+
+        if status == "PASS":
+            recorded_hash = sec.get("bound_bundle_sha256")
+            if not recorded_hash or recorded_hash != current_bundle_sha256:
+                sec["recorded_status"] = "PASS"
+                sec["status"] = "PENDING_REVIEW"
+                sec["hash_valid"] = False
+                inv_msg = (
+                    f"QC `{sec_name}` dibatalkan ke PENDING_REVIEW karena `bound_bundle_sha256` "
+                    f"({recorded_hash}) tidak cocok dengan output saat ini ({current_bundle_sha256})."
+                )
+                findings.append(
+                    make_finding(
+                        timestamp="00:00",
+                        severity="major",
+                        evidence=inv_msg,
+                        decision="",
+                        reviewer="pchkm-release-gate",
+                    )
+                )
+                sec["findings"] = findings
+                reasons.append(inv_msg)
+            else:
+                sec["hash_valid"] = True
+        else:
+            reasons.append(f"Section `{sec_name}` berstatus `{status}` (wajib `PASS` sebelum publish).")
+
+    market = qc.get("market")
+    if market is not None:
+        if not isinstance(market, dict):
+            reasons.append("Section `market` harus berupa object/mapping.")
+        else:
+            m_status = market.get("status")
+            if m_status not in QC_STATUSES:
+                reasons.append(f"Section `market` punya status tidak valid ({m_status!r}); memblokir publish.")
+
+    section_statuses = {
+        k: (qc[k].get("status") if isinstance(qc.get(k), dict) else "MISSING")
+        for k in QC_SECTIONS
+    }
+    return {
+        "ready_to_publish": len(reasons) == 0,
+        "reasons": reasons,
+        "section_statuses": section_statuses,
+    }
+
+
+def _load_optional_yaml_mapping(path: pathlib.Path | None) -> dict[str, Any] | None:
+    if path is None or not path.exists():
+        return None
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return {"status": "INVALID"}
+    return data
 
 
 def build_mute_contact_sheet(
@@ -104,30 +360,222 @@ def review_episode(
     video_mp4: pathlib.Path | None = None,
     is_short: bool = True,
     make_contact_sheet: bool = True,
+    audio_path: pathlib.Path | None = None,
+    subtitle_path: pathlib.Path | None = None,
+    creative_qc: dict[str, Any] | None = None,
+    market_qc: dict[str, Any] | None = None,
+    maker: str = "agoy",
+    lead_time: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run full pre-release QA across story de-slop, sound contract, YouTube packaging, and rendered MP4."""
+    """Run permanent Three-Layer QC across technical, creative, and market layers with hash-bound PASS."""
     story_rep = check_story(ep)
     yt_rep = check_youtube_packaging(ep)
     sound_errs = validate_sound_config(ep)
 
     video_rep: dict[str, Any] | None = None
     contact_sheet_path: str | None = None
-    if video_mp4 and video_mp4.exists():
-        video_rep = review_video_file(video_mp4, is_short=is_short)
-        if make_contact_sheet:
-            cs_out = ep.output_dir / f"{video_mp4.stem}_mute_contact.png"
-            build_mute_contact_sheet(video_mp4, cs_out)
-            contact_sheet_path = str(cs_out)
+    tech_findings: list[dict[str, Any]] = []
+    has_needs_fix = False
+    has_pending = False
 
-    all_pass = (
-        story_rep["verdict"] != "REJECT"
-        and yt_rep["pass"]
-        and len(sound_errs) == 0
-        and (video_rep is None or video_rep["pass"])
+    if video_mp4 is not None:
+        if video_mp4.exists():
+            video_rep = review_video_file(video_mp4, is_short=is_short)
+            if make_contact_sheet:
+                cs_out = ep.output_dir / f"{video_mp4.stem}_mute_contact.png"
+                build_mute_contact_sheet(video_mp4, cs_out)
+                contact_sheet_path = str(cs_out)
+        else:
+            has_needs_fix = True
+            tech_findings.append(
+                make_finding(
+                    timestamp="00:00",
+                    severity="critical",
+                    evidence=f"File video final tidak ditemukan: {video_mp4}",
+                    decision="",
+                    reviewer="pchkm-technical-auto",
+                )
+            )
+
+    if audio_path is not None and not audio_path.exists():
+        has_needs_fix = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="critical",
+                evidence=f"File audio mix tidak ditemukan: {audio_path}",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
+
+    if subtitle_path is not None and not subtitle_path.exists():
+        has_needs_fix = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="critical",
+                evidence=f"File subtitle tidak ditemukan: {subtitle_path}",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
+
+    for rej in story_rep.get("rejects") or []:
+        has_needs_fix = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="critical",
+                evidence=f"story_check reject: {rej}",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
+
+    for err in yt_rep.get("errors") or []:
+        has_needs_fix = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="critical",
+                evidence=f"youtube_check error: {err}",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
+
+    for serr in sound_errs:
+        has_needs_fix = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="critical",
+                evidence=f"sound error: {serr}",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
+
+    if video_rep is not None:
+        for vf in video_rep.get("failures") or []:
+            has_needs_fix = True
+            tech_findings.append(
+                make_finding(
+                    timestamp="00:00",
+                    severity="critical",
+                    evidence=f"video_check failure: {vf}",
+                    decision="",
+                    reviewer="pchkm-technical-auto",
+                )
+            )
+
+    for concern in story_rep.get("concerns") or []:
+        has_pending = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="major",
+                evidence=f"story_check concern: {concern}",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
+
+    hashes = compute_artifact_hashes(
+        ep,
+        video_mp4=video_mp4,
+        audio_path=audio_path,
+        subtitle_path=subtitle_path,
     )
+    bundle_sha256 = hashes["bundle_sha256"]
+
+    if has_needs_fix:
+        tech_status = "NEEDS_FIX"
+    elif has_pending:
+        tech_status = "PENDING_REVIEW"
+    else:
+        tech_status = "PASS"
+
+    technical_section: dict[str, Any] = {
+        "status": tech_status,
+        "bound_bundle_sha256": bundle_sha256 if tech_status == "PASS" else None,
+        "findings": tech_findings,
+        "warnings": list(yt_rep.get("warnings") or []),
+        "notes": list(story_rep.get("notes") or []),
+    }
+
+    loaded_creative = creative_qc if creative_qc is not None else _load_optional_yaml_mapping(ep.dir / "qc_creative.yaml")
+    if loaded_creative is None:
+        creative_section: dict[str, Any] = {
+            "status": "PENDING_REVIEW",
+            "reviewer": "",
+            "bound_bundle_sha256": None,
+            "findings": [
+                make_finding(
+                    timestamp="00:00",
+                    severity="major",
+                    evidence="Creative QC belum dijalankan atau qc_creative.yaml belum tersedia.",
+                    decision="",
+                    reviewer="pchkm-release-gate",
+                )
+            ],
+        }
+    else:
+        creative_section = dict(loaded_creative)
+        if "findings" not in creative_section or creative_section["findings"] is None:
+            creative_section["findings"] = []
+        else:
+            creative_section["findings"] = [dict(f) if isinstance(f, dict) else f for f in creative_section["findings"]]
+
+    loaded_market = market_qc if market_qc is not None else _load_optional_yaml_mapping(ep.dir / "qc_market.yaml")
+    market_section: dict[str, Any] = {
+        "status": "NOT_EVALUATED",
+        "audience_hypothesis": "",
+        "packaging_hypothesis": "",
+        "metrics": {
+            "ctr": None,
+            "retention": None,
+            "avd": None,
+            "completion": None,
+            "engagement": None,
+            "returning_viewers": None,
+            "comments": None,
+            "format": None,
+            "source": None,
+            "period": None,
+            "sample_size": None,
+        },
+        "findings": [],
+    }
+    if loaded_market is not None:
+        for k, v in loaded_market.items():
+            if k == "metrics" and isinstance(v, dict):
+                market_section["metrics"].update(v)
+            else:
+                market_section[k] = v
+
+    qc: dict[str, Any] = {
+        "technical": technical_section,
+        "creative": creative_section,
+        "market": market_section,
+    }
+    release_gate = evaluate_release_gate(qc, current_bundle_sha256=bundle_sha256, maker=maker)
+
+    lt_input = lead_time if lead_time is not None else ep.script.get("production_lead_time")
+    production_lead_time = compute_lead_time(lt_input)
+
     return {
+        "schema_version": SCHEMA_VERSION,
         "episode": f"{ep.slug}/{ep.ep_name}",
-        "pass": all_pass,
+        "maker": maker,
+        "artifact_hashes": hashes["files"],
+        "bundle_sha256": bundle_sha256,
+        "production_lead_time": production_lead_time,
+        "qc": qc,
+        "release_gate": release_gate,
+        "pass": qc["technical"]["status"] == "PASS",
+        "ready_to_publish": release_gate["ready_to_publish"],
         "story_check": story_rep,
         "youtube_check": yt_rep,
         "sound_errors": sound_errs,
