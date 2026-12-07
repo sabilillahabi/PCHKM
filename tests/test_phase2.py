@@ -268,15 +268,27 @@ def test_audio_repace_sound_mix_opening_gate_mux_covers_and_review_e2e(tmp_path:
     _write_tone_wav(sound_dir / "amb_night.wav", duration_sec=4.0, freq_hz=140.0, amp=0.12)
     _write_tone_wav(sound_dir / "sfx_hit.wav", duration_sec=0.5, freq_hz=65.0, amp=0.45)
 
-    # Synthesize fake TTS WAV clips for all 9 beats so repace + sound + mux run on real audio.
-    for b in ep.beats:
-        _write_tone_wav(ep.audio_dir / "raw" / f"{b.key}.wav", duration_sec=1.4, freq_hz=260.0, amp=0.35, lead_silence=0.15)
-        _write_tone_wav(ep.audio_path(b.key), duration_sec=1.4, freq_hz=260.0, amp=0.35, lead_silence=0.15)
+    # Synthesize fake TTS WAV clips for all 9 beats with distinct frequencies so SHA-256 hashes stay unique.
+    for idx, b in enumerate(ep.beats):
+        freq = 240.0 + idx * 14.0
+        _write_tone_wav(ep.audio_dir / "raw" / f"{b.key}.wav", duration_sec=1.4, freq_hz=freq, amp=0.35, lead_silence=0.15)
+        _write_tone_wav(ep.audio_path(b.key), duration_sec=1.4, freq_hz=freq, amp=0.35, lead_silence=0.15)
 
-    # 1. Test repace recommendation & execution + tts.locked writer
+    # 1. Test repace recommendation & execution + tts.locked writer (with A07 gate active)
     t_rec, _ = recommend_tempo(92.0)
     assert t_rec == 1.2
-    rep_res = repace_episode(ep, tempo=1.2, max_gap=0.8, beat_filter={"b001", "b002"})
+
+    def _match_transcriber(wav_p: pathlib.Path) -> dict:
+        target_b = next(x for x in ep.beats if x.key == wav_p.stem)
+        clean = strip_inline_tags(target_b.text)
+        toks = clean.split()
+        words = [
+            {"word": w, "start": round(0.05 + i * 0.04, 3), "end": round(0.08 + i * 0.04, 3), "probability": 0.96}
+            for i, w in enumerate(toks)
+        ]
+        return {"available": True, "text": clean, "words": words}
+
+    rep_res = repace_episode(ep, tempo=1.2, max_gap=0.8, beat_filter={"b001", "b002"}, transcriber=_match_transcriber)
     assert rep_res["done"] == 2 and rep_res["locked"] is True
 
     # 2. Test -14 LUFS stem mix with silent cuts

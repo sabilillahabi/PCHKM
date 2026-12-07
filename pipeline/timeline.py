@@ -192,6 +192,7 @@ def _parse_srt_ts_sec(ts: str) -> float:
 def verify_subtitle_timing(
     srt_path: pathlib.Path,
     timing_report_path: pathlib.Path | None = None,
+    require_timing_report: bool = False,
 ) -> dict[str, Any]:
     """Verify SRT formatting, non-overlap, tag stripping, and proportional fallback verification (A06)."""
     if not srt_path.exists():
@@ -249,6 +250,10 @@ def verify_subtitle_timing(
             warnings.append(
                 f"Subtitle beat {fallback_beats} memakai proportional fallback dan wajib diverifikasi sebelum publish."
             )
+    elif require_timing_report:
+        errors.append(
+            f"Bukti timing subtitle (.timing.json) tidak ditemukan: {rep_p}; missing evidence tidak boleh PASS."
+        )
 
     if errors:
         status = "NEEDS_FIX"

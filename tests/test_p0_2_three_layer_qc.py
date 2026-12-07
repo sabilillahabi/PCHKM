@@ -12,7 +12,7 @@ import sys
 import pytest
 import yaml
 
-from pipeline.common import load_episode
+from pipeline.common import load_episode, strip_inline_tags
 from pipeline.mux import mux_final_video
 from pipeline.review import (
     compute_lead_time,
@@ -22,15 +22,60 @@ from pipeline.review import (
     validate_finding,
 )
 from pipeline.sound import mix_episode_audio
-from pipeline.timeline import build_timeline, write_srt
+from pipeline.timeline import build_timeline, write_srt_timed
 from tests.test_phase2 import _make_sample_episode, _write_tone_wav
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
+def _write_valid_blocking_and_rig(ep, segs) -> None:
+    shots = []
+    rig_shots = {}
+    for idx, s in enumerate(segs, 1):
+        sid = s.beat.shot or f"s{idx:02d}"
+        dur = round(max(0.1, s.end_sec - s.start_sec), 3)
+        shots.append({
+            "id": sid,
+            "scene": "scene_main",
+            "beats": [s.beat.id],
+            "duration_sec": dur,
+            "shot_type": "medium",
+            "eyeline": "camera",
+            "intent": "exposition",
+            "reveal": {"type": "none", "timing": None},
+            "cameras": {
+                "portrait_9x16": {
+                    "start_pos": [round(-0.12 + idx * 0.02, 3), -3.4, 1.28],
+                    "end_pos": [round(0.02 + idx * 0.02, 3), -3.2, 1.28],
+                }
+            },
+        })
+        rig_shots[sid] = {"characters": []}
+
+    blocking = {
+        "episode": 1,
+        "scenes": {
+            "scene_main": {
+                "layers": [
+                    {
+                        "id": "z0_sky_bg",
+                        "asset": "assets/style_refs/ref_graveyard_couple.jpg",
+                        "width_m": 24.0,
+                        "height_m": 12.0,
+                        "is_sky_backdrop": True,
+                    }
+                ]
+            }
+        },
+        "shots": shots,
+    }
+    (ep.dir / "blocking.yaml").write_text(yaml.safe_dump(blocking, sort_keys=False), encoding="utf-8")
+    (ep.dir / "rig_anim.yaml").write_text(yaml.safe_dump({"episode": 1, "shots": rig_shots}, sort_keys=False), encoding="utf-8")
+
+
 @pytest.fixture(scope="module")
 def av_fixture_template(tmp_path_factory: pytest.TempPathFactory) -> dict[str, pathlib.Path]:
-    """Build ONE compact real FFmpeg CFR 24 MP4 + WAV + SRT fixture shared across module tests."""
+    """Build ONE compact real FFmpeg CFR 24 MP4 + WAV + SRT + .timing.json + blocking fixture."""
     root = tmp_path_factory.mktemp("p0_2_av_base")
     ep = _make_sample_episode(root)
     sound_dir = root / "sound_lib"
@@ -43,12 +88,25 @@ def av_fixture_template(tmp_path_factory: pytest.TempPathFactory) -> dict[str, p
     segs = build_timeline(ep, mode="shorts")
     mix_wav = ep.output_dir / "mix_shorts.wav"
     mix_episode_audio(ep, segs, mix_wav, sound_dir=sound_dir)
-    srt_path = write_srt(segs, ep.output_dir / "captions_shorts.srt")
+
+    def _seg_transcriber(wav_p: pathlib.Path) -> dict:
+        target_b = next((b for b in ep.beats if b.key == wav_p.stem), None)
+        clean = strip_inline_tags(target_b.text if target_b else "")
+        toks = clean.split()
+        words = [
+            {"word": w, "start": round(0.05 + i * 0.015, 3), "end": round(0.062 + i * 0.015, 3), "probability": 0.96}
+            for i, w in enumerate(toks)
+        ]
+        return {"available": True, "text": clean, "words": words}
+
+    srt_path = ep.output_dir / "captions_shorts.srt"
+    write_srt_timed(segs, srt_path, transcriber=_seg_transcriber, cache_dir=root / "wcache")
+    _write_valid_blocking_and_rig(ep, segs)
 
     shot_mp4 = root / "shot_01.mp4"
     subprocess.run(
         [
-            "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=#1b2428:s=360x640:r=24:d=12",
+            "ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=24:d=12",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "48", str(shot_mp4),
         ],
         check=True,
@@ -127,7 +185,38 @@ def test_invalid_status_reviewer_maker_and_finding_schema_block() -> None:
     )
     assert gate_same_maker["ready_to_publish"] is False
 
-    # 4. Uppercase severity or missing finding field fails validation
+    # 4. Technical PASS with unresolved critical or major finding MUST be rejected even when decision is non-empty!
+    for bad_sev in ("critical", "major"):
+        qc_override = {
+            "technical": {
+                "status": "PASS",
+                "bound_bundle_sha256": bundle,
+                "findings": [make_finding("00:12", bad_sev, "AV drift 0.6s", "Diterima oleh operator", "aboy")],
+            },
+            "creative": {"status": "PASS", "reviewer": "aboy", "bound_bundle_sha256": bundle, "findings": []},
+            "market": {"status": "NOT_EVALUATED"},
+        }
+        gate_no_override = evaluate_release_gate(qc_override, current_bundle_sha256=bundle, maker="agoy")
+        assert gate_no_override["ready_to_publish"] is False
+        assert gate_no_override["section_statuses"]["technical"] == "NEEDS_FIX"
+
+    # Minor technical finding with explicit decision does NOT block PASS.
+    gate_minor_ok = evaluate_release_gate(
+        {
+            "technical": {
+                "status": "PASS",
+                "bound_bundle_sha256": bundle,
+                "findings": [make_finding("00:05", "minor", "Peak -1.6 dBTP dekat batas", "OK", "aboy")],
+            },
+            "creative": {"status": "PASS", "reviewer": "aboy", "bound_bundle_sha256": bundle, "findings": []},
+            "market": {"status": "NOT_EVALUATED"},
+        },
+        current_bundle_sha256=bundle,
+        maker="agoy",
+    )
+    assert gate_minor_ok["ready_to_publish"] is True
+
+    # 5. Uppercase severity or missing finding field fails validation
     assert len(validate_finding({"timestamp": "00:10", "severity": "MAJOR", "evidence": "e", "decision": "ok", "reviewer": "aboy"})) > 0
     assert len(validate_finding({"timestamp": "00:10", "severity": "major", "evidence": "e", "reviewer": "aboy"})) > 0
     assert validate_finding(make_finding("00:10", "minor", "tepi kabut", "terima", "aboy"), maker="agoy") == []
@@ -144,6 +233,7 @@ def test_hash_bound_pass_and_invalidation_on_artifact_mutation(
         subtitle_path=srt,
         make_contact_sheet=False,
         maker="agoy",
+        release_gate=True,
         lead_time={
             "script_approved_at": "2026-12-07T08:00:00+07:00",
             "ready_to_publish_at": "2026-12-07T14:30:00+07:00",
@@ -168,8 +258,9 @@ def test_hash_bound_pass_and_invalidation_on_artifact_mutation(
         make_contact_sheet=False,
         creative_qc=creative_ok,
         maker="agoy",
+        release_gate=True,
     )
-    assert passed["ready_to_publish"] is True
+    assert passed["ready_to_publish"] is True, passed["release_gate"]
     assert passed["qc"]["technical"]["status"] == "PASS"
     assert passed["qc"]["creative"]["status"] == "PASS"
     assert passed["qc"]["market"]["status"] == "NOT_EVALUATED"
@@ -184,13 +275,14 @@ def test_hash_bound_pass_and_invalidation_on_artifact_mutation(
         make_contact_sheet=False,
         creative_qc=creative_ok,
         maker="agoy",
+        release_gate=True,
     )
     assert invalidated["qc"]["creative"]["status"] == "PENDING_REVIEW"
     assert invalidated["qc"]["creative"].get("hash_valid") is False
     assert invalidated["ready_to_publish"] is False
 
 
-def test_cli_review_and_release_check_integration(
+def test_cli_review_and_release_check_integration_and_missing_evidence_blocks(
     tmp_path: pathlib.Path, av_fixture_template: dict[str, pathlib.Path]
 ) -> None:
     ep, mp4, wav, srt = _copy_fixture(av_fixture_template["root"], tmp_path / "cli_int")
@@ -208,6 +300,12 @@ def test_cli_review_and_release_check_integration(
     rep = json.loads(p_rev.stdout)
     assert rep["mute_contact_sheet"] is not None
 
+    # Compute exact bundle hash including subtitle_timing via full release-gate inspection
+    rep_full = review_episode(
+        ep, video_mp4=mp4, audio_path=wav, subtitle_path=srt, make_contact_sheet=False, maker="agoy", release_gate=True
+    )
+    assert rep_full["qc"]["technical"]["status"] == "PASS", rep_full["qc"]["technical"]
+
     p_rel_fail = subprocess.run(
         [
             sys.executable, "pchkm.py", "release-check", ep.slug, ep.ep_name,
@@ -217,14 +315,14 @@ def test_cli_review_and_release_check_integration(
     )
     assert p_rel_fail.returncode == 1
 
-    # Write valid hash-bound qc_creative.yaml -> `release-check` exits 0!
+    # Write valid hash-bound qc_creative.yaml -> `release-check` runs all checks and exits 0!
     cfile = ep.dir / "qc_creative.yaml"
     cfile.write_text(
         yaml.safe_dump(
             {
                 "status": "PASS",
                 "reviewer": "aboy",
-                "bound_bundle_sha256": rep["bundle_sha256"],
+                "bound_bundle_sha256": rep_full["bundle_sha256"],
                 "findings": [],
             },
             sort_keys=False,
@@ -236,6 +334,7 @@ def test_cli_review_and_release_check_integration(
         [
             sys.executable, "pchkm.py", "release-check", ep.slug, ep.ep_name,
             "--video", str(mp4), "--audio", str(wav), "--subtitle", str(srt),
+            "--creative-qc", str(cfile),
             "--out-json", str(out_json),
         ],
         cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False,
@@ -244,12 +343,63 @@ def test_cli_review_and_release_check_integration(
     assert out_json.exists()
     assert json.loads(out_json.read_text(encoding="utf-8"))["ready_to_publish"] is True
 
+    # Missing ANY required evidence (--video / --audio / --subtitle / .timing.json / blocking.yaml) MUST block `release-check`!
+    for omit_args in (
+        ["--audio", str(wav), "--subtitle", str(srt)],
+        ["--video", str(mp4), "--subtitle", str(srt)],
+        ["--video", str(mp4), "--audio", str(wav)],
+    ):
+        p_miss = subprocess.run(
+            [
+                sys.executable, "pchkm.py", "release-check", ep.slug, ep.ep_name,
+                *omit_args, "--creative-qc", str(cfile),
+            ],
+            cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False,
+        )
+        assert p_miss.returncode == 1
+        miss_rep = json.loads(p_miss.stdout)
+        assert miss_rep["ready_to_publish"] is False
+        assert miss_rep["qc"]["technical"]["status"] == "NEEDS_FIX"
+
+    # Deleting .timing.json sidecar MUST cause release-check to reject Technical PASS
+    timing_json = srt.with_suffix(".timing.json")
+    timing_backup = timing_json.read_text(encoding="utf-8")
+    timing_json.unlink()
+    p_no_timing = subprocess.run(
+        [
+            sys.executable, "pchkm.py", "release-check", ep.slug, ep.ep_name,
+            "--video", str(mp4), "--audio", str(wav), "--subtitle", str(srt),
+            "--creative-qc", str(cfile),
+        ],
+        cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False,
+    )
+    assert p_no_timing.returncode == 1
+    assert json.loads(p_no_timing.stdout)["qc"]["technical"]["status"] == "NEEDS_FIX"
+    timing_json.write_text(timing_backup, encoding="utf-8")
+
+    # Deleting blocking.yaml MUST fail AV sync & continuity checks inside release-check
+    b_path = ep.dir / "blocking.yaml"
+    b_backup = b_path.read_text(encoding="utf-8")
+    b_path.unlink()
+    p_no_block = subprocess.run(
+        [
+            sys.executable, "pchkm.py", "release-check", ep.slug, ep.ep_name,
+            "--video", str(mp4), "--audio", str(wav), "--subtitle", str(srt),
+            "--creative-qc", str(cfile),
+        ],
+        cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False,
+    )
+    assert p_no_block.returncode == 1
+    assert json.loads(p_no_block.stdout)["qc"]["technical"]["status"] == "NEEDS_FIX"
+    b_path.write_text(b_backup, encoding="utf-8")
+
     # Mutate MP4 bytes -> `release-check` immediately blocks (exit 1)!
     mp4.write_bytes(mp4.read_bytes() + b"\x00")
     p_rel_mut = subprocess.run(
         [
             sys.executable, "pchkm.py", "release-check", ep.slug, ep.ep_name,
             "--video", str(mp4), "--audio", str(wav), "--subtitle", str(srt),
+            "--creative-qc", str(cfile),
         ],
         cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False,
     )

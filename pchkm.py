@@ -113,7 +113,7 @@ def main() -> int:
     p_rep.add_argument("--max-gap", type=float, default=0.8)
     p_rep.add_argument("--beats", default=None)
     p_rep.add_argument("--sample", default=None)
-    p_rep.add_argument("--verify-tts", action="store_true", help="Run A07 Whisper integrity gate before locking tts.locked")
+    p_rep.add_argument("--verify-tts", action="store_true", default=True, help="A07 Whisper integrity gate (wajib aktif sebelum tts.locked)")
 
     p_vt = sub.add_parser("verify-tts", help="Verify TTS WAV or final mix integrity against approved script (A07)")
     p_vt.add_argument("story")
@@ -267,7 +267,7 @@ def main() -> int:
             max_gap=args.max_gap,
             beat_filter=bf,
             sample_beat=args.sample,
-            verify_integrity=args.verify_tts,
+            verify_integrity=True,
         ), indent=2))
         return 0
 
@@ -385,6 +385,7 @@ def main() -> int:
             loaded = yaml.safe_load(p.read_text(encoding="utf-8"))
             return loaded if isinstance(loaded, dict) else {"status": "INVALID"}
 
+        is_release = (args.cmd == "release-check") or bool(args.release_gate)
         ep = load_episode(args.story, args.ep)
         creative_qc = _read_qc_file(args.creative_qc)
         market_qc = _read_qc_file(args.market_qc)
@@ -397,17 +398,18 @@ def main() -> int:
             creative_qc=creative_qc,
             market_qc=market_qc,
             maker=args.maker,
-            check_av_sync=args.check_av_sync,
-            check_freeze=args.check_freeze,
+            check_av_sync=is_release or args.check_av_sync,
+            check_freeze=is_release or args.check_freeze,
             subtitle_timing_report=args.subtitle_report,
-            check_continuity=args.check_continuity,
+            check_continuity=is_release or args.check_continuity,
+            release_gate=is_release,
         )
         out_str = json.dumps(rep, indent=2, ensure_ascii=False)
         if args.out_json is not None:
             args.out_json.parent.mkdir(parents=True, exist_ok=True)
             args.out_json.write_text(out_str + "\n", encoding="utf-8")
         print(out_str)
-        if args.cmd == "release-check" or args.release_gate:
+        if is_release:
             return 0 if rep["release_gate"]["ready_to_publish"] else 1
         return 0 if rep["qc"]["technical"]["status"] == "PASS" else 1
 

@@ -64,13 +64,17 @@ def repace_episode(
     max_gap: float = 0.8,
     beat_filter: set[str] | None = None,
     sample_beat: str | None = None,
-    verify_integrity: bool = False,
+    verify_integrity: bool = True,
     transcriber: Any = None,
 ) -> dict[str, Any]:
-    """Adjust existing TTS clips toward ~115 wpm, backing up originals and locking script.yaml."""
+    """Adjust existing TTS clips toward ~115 wpm, enforcing A07 integrity before locking script.yaml."""
     if not (MIN_SAFE_TEMPO <= tempo <= MAX_SAFE_TEMPO):
         raise PipelineError(
             f"Tempo {tempo} di luar batas aman ({MIN_SAFE_TEMPO} sampai {MAX_SAFE_TEMPO}; RULES.md melarang > 1.25)."
+        )
+    if not sample_beat and not verify_integrity:
+        raise PipelineError(
+            "A07 TTS integrity gate wajib aktif di jalur produksi sebelum menulis tts.locked: true."
         )
 
     raw_dir = ep.audio_dir / "raw"
@@ -122,7 +126,7 @@ def repace_episode(
         done += 1
 
     integrity_rep: dict[str, Any] | None = None
-    if not sample_beat and done > 0 and (verify_integrity or transcriber is not None):
+    if not sample_beat and done > 0:
         from .whisper_sync import validate_episode_tts_integrity
 
         integrity_rep = validate_episode_tts_integrity(ep, beats=processed_beats, transcriber=transcriber)

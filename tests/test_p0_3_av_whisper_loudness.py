@@ -102,15 +102,16 @@ def test_a07_tts_integrity_false_start_wrong_content_ambiguous_cache_and_repace_
     )
     assert res_amb["pass"] is False and res_amb["status"] == "PENDING_REVIEW" and res_amb["ambiguous"] is True
 
-    # 5. Repace gate refuses to set tts.locked: true when WAV fails A07 integrity!
+    # 5. Repace gate MUST enforce A07 by default (even without passing verify_integrity=True) & reject verify_integrity=False!
     script_before = (ep.dir / "script.yaml").read_text(encoding="utf-8")
+    with pytest.raises(PipelineError, match="A07 TTS integrity gate wajib"):
+        repace_episode(ep, tempo=1.1, max_gap=0.8, beat_filter={b1.id}, verify_integrity=False)
     with pytest.raises(PipelineError, match="TTS integrity"):
         repace_episode(
             ep,
             tempo=1.1,
             max_gap=0.8,
             beat_filter={b1.id},
-            verify_integrity=True,
             transcriber=lambda _p: {"available": True, "text": rep_txt, "words": _words_from_text(rep_txt)},
         )
     assert (ep.dir / "script.yaml").read_text(encoding="utf-8") == script_before

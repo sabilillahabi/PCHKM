@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw
 from engine.opening_audio_check import check_opening_audio
 
 from .common import Episode, measure_loudness, probe_duration, probe_video_stream, run_cmd
+from .encode import validate_final_loudness
 from .sound import validate_sound_config
 from .story_check import check_story
 from .youtube_check import check_youtube_packaging
@@ -54,13 +55,16 @@ def compute_artifact_hashes(
     video_mp4: pathlib.Path | None = None,
     audio_path: pathlib.Path | None = None,
     subtitle_path: pathlib.Path | None = None,
+    subtitle_timing_report: pathlib.Path | None = None,
 ) -> dict[str, Any]:
     """Hash present final outputs and episode manifests into a deterministic bundle SHA-256."""
     files: dict[str, str] = {}
+    rep_p = subtitle_timing_report or (subtitle_path.with_suffix(".timing.json") if subtitle_path is not None else None)
     media_candidates: list[tuple[str, pathlib.Path | None]] = [
         ("video_mp4", video_mp4),
         ("audio_mix", audio_path),
         ("subtitle", subtitle_path),
+        ("subtitle_timing", rep_p),
     ]
     for key, p in media_candidates:
         if p is not None and p.exists() and p.is_file():
@@ -228,6 +232,22 @@ def evaluate_release_gate(
                     f"{sec_name}.findings[{idx}] masih belum punya `decision`; status tidak boleh `PASS`."
                 )
 
+        if sec_name == "technical" and status == "PASS":
+            unresolved = [
+                (idx, f.get("severity"))
+                for idx, f in enumerate(findings)
+                if isinstance(f, dict) and f.get("severity") in {"critical", "major"}
+            ]
+            if unresolved:
+                sec["recorded_status"] = "PASS"
+                sec["status"] = "NEEDS_FIX"
+                for u_idx, u_sev in unresolved:
+                    reasons.append(
+                        f"technical.findings[{u_idx}] masih berisi kegagalan teknis ({u_sev}); "
+                        f"Technical PASS ditolak tanpa override meskipun decision terisi."
+                    )
+                continue
+
         if status == "PASS":
             recorded_hash = sec.get("bound_bundle_sha256")
             if not recorded_hash or recorded_hash != current_bundle_sha256:
@@ -389,8 +409,14 @@ def review_episode(
     allowed_freeze_windows: list[tuple[float, float]] | None = None,
     subtitle_timing_report: pathlib.Path | None = None,
     check_continuity: bool = False,
+    release_gate: bool = False,
 ) -> dict[str, Any]:
     """Run permanent Three-Layer QC across technical, creative, and market layers with hash-bound PASS."""
+    if release_gate:
+        check_av_sync = True
+        check_freeze = True
+        check_continuity = True
+
     story_rep = check_story(ep)
     yt_rep = check_youtube_packaging(ep)
     sound_errs = validate_sound_config(ep)
@@ -427,14 +453,51 @@ def review_episode(
                     reviewer="pchkm-technical-auto",
                 )
             )
-
-    if audio_path is not None and not audio_path.exists():
+    elif release_gate:
         has_needs_fix = True
         tech_findings.append(
             make_finding(
                 timestamp="00:00",
                 severity="critical",
-                evidence=f"File audio mix tidak ditemukan: {audio_path}",
+                evidence="Release gate mewajibkan bukti video final (--video); missing evidence tidak boleh PASS.",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
+
+    if audio_path is not None:
+        if not audio_path.exists():
+            has_needs_fix = True
+            tech_findings.append(
+                make_finding(
+                    timestamp="00:00",
+                    severity="critical",
+                    evidence=f"File audio mix tidak ditemukan: {audio_path}",
+                    decision="",
+                    reviewer="pchkm-technical-auto",
+                )
+            )
+        elif release_gate:
+            loud_rep = validate_final_loudness(audio_path)
+            if not loud_rep["pass"]:
+                has_needs_fix = True
+                for lr in loud_rep.get("reasons") or ["Audio mix gagal validasi loudness A08."]:
+                    tech_findings.append(
+                        make_finding(
+                            timestamp="00:00",
+                            severity="critical",
+                            evidence=f"audio_mix loudness error: {lr}",
+                            decision="",
+                            reviewer="pchkm-technical-auto",
+                        )
+                    )
+    elif release_gate:
+        has_needs_fix = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="critical",
+                evidence="Release gate mewajibkan bukti audio mix final (--audio); missing evidence tidak boleh PASS.",
                 decision="",
                 reviewer="pchkm-technical-auto",
             )
@@ -455,7 +518,11 @@ def review_episode(
         else:
             from .timeline import verify_subtitle_timing
 
-            sub_rep = verify_subtitle_timing(subtitle_path, timing_report_path=subtitle_timing_report)
+            sub_rep = verify_subtitle_timing(
+                subtitle_path,
+                timing_report_path=subtitle_timing_report,
+                require_timing_report=release_gate,
+            )
             for serr in sub_rep.get("errors") or []:
                 has_needs_fix = True
                 tech_findings.append(
@@ -478,6 +545,17 @@ def review_episode(
                         reviewer="pchkm-technical-auto",
                     )
                 )
+    elif release_gate:
+        has_needs_fix = True
+        tech_findings.append(
+            make_finding(
+                timestamp="00:00",
+                severity="critical",
+                evidence="Release gate mewajibkan bukti subtitle final (--subtitle); missing evidence tidak boleh PASS.",
+                decision="",
+                reviewer="pchkm-technical-auto",
+            )
+        )
 
     if check_av_sync:
         from .mux import validate_blocking_vs_timeline
@@ -583,6 +661,7 @@ def review_episode(
         video_mp4=video_mp4,
         audio_path=audio_path,
         subtitle_path=subtitle_path,
+        subtitle_timing_report=subtitle_timing_report,
     )
     bundle_sha256 = hashes["bundle_sha256"]
 

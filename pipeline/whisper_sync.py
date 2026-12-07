@@ -14,6 +14,7 @@ import difflib
 import hashlib
 import json
 import math
+import os
 import pathlib
 import re
 import subprocess
@@ -27,6 +28,7 @@ from .common import Beat, Episode, strip_inline_tags
 
 WORD_RE = re.compile(r"[0-9a-zA-Z\u00c0-\u00ff]+")
 DEFAULT_RMS_THRESH_DB = -38.0
+_FASTER_WHISPER_MODELS: dict[str, Any] = {}
 
 
 def _sha256_file(path: pathlib.Path) -> str:
@@ -59,13 +61,30 @@ def _chunk_caption_words(text: str, max_line_chars: int = 28, max_lines: int = 2
     return ["\n".join(lines[i : i + max_lines]) for i in range(0, len(lines), max_lines)]
 
 
+def _decode_audio_f32_16k(audio_path: pathlib.Path) -> np.ndarray:
+    """Decode WAV/MP3/media to 16 kHz mono float32 PCM via ffmpeg (avoids PyAV metadata_errors mismatch)."""
+    pcm = subprocess.check_output(
+        [
+            "ffmpeg", "-v", "error", "-i", str(audio_path),
+            "-f", "f32le", "-ar", "16000", "-ac", "1", "pipe:1",
+        ],
+        stderr=subprocess.PIPE,
+    )
+    return np.frombuffer(pcm, dtype=np.float32)
+
+
 def _default_whisper_transcribe(audio_path: pathlib.Path) -> dict[str, Any]:
     """Run local faster-whisper or openai-whisper if installed, else return unavailable status."""
     try:
         from faster_whisper import WhisperModel  # type: ignore
 
-        model = WhisperModel("tiny", device="cpu", compute_type="int8")
-        segments, _ = model.transcribe(str(audio_path), language="id", word_timestamps=True)
+        model_name = os.environ.get("PCHKM_WHISPER_MODEL", "base").strip() or "base"
+        model = _FASTER_WHISPER_MODELS.get(model_name)
+        if model is None:
+            model = WhisperModel(model_name, device="cpu", compute_type="int8")
+            _FASTER_WHISPER_MODELS[model_name] = model
+        audio_input = _decode_audio_f32_16k(audio_path)
+        segments, _ = model.transcribe(audio_input, language="id", word_timestamps=True)
         words: list[dict[str, Any]] = []
         texts: list[str] = []
         for seg in segments:
@@ -80,6 +99,7 @@ def _default_whisper_transcribe(audio_path: pathlib.Path) -> dict[str, Any]:
         return {
             "available": True,
             "engine": "faster-whisper",
+            "model": model_name,
             "text": " ".join(t for t in texts if t).strip(),
             "words": words,
             "ambiguous": False,
