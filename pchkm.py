@@ -13,6 +13,7 @@ Commands:
   slice-kit       Slice a 2x2 #FFFFFF modular foliage/prop sheet
   decompose-char  Decompose standing turnaround into 13 articulated rig parts + QA overlays
   render          Render shot via Blender 24 FPS Hybrid engine with SHA-256 shot cache + overscan guard
+  bench           Run B05 render performance benchmark matrix (cold vs scene-batched vs cache vs preview)
   sound           Build -14 LUFS master audio stem mix with silent beats & causal SFX
   mux             Concatenate shots + audio + clean SRT + watermark into CFR 24 fps MP4
   covers          Generate 16:9 hook thumbnail and/or minimal 9:16 part cover
@@ -153,6 +154,21 @@ def main() -> int:
     p_rd.add_argument("--overview", type=pathlib.Path, default=None)
     p_rd.add_argument("--force", action="store_true")
     p_rd.add_argument("--fast-cpu", action="store_true")
+    p_rd.add_argument("--mode", choices=["final", "preview"], default="final")
+    p_rd.add_argument("--stride", type=int, default=1)
+    p_rd.add_argument("--device", choices=["auto", "cpu", "gpu", "optix", "cuda"], default="auto")
+    p_rd.add_argument("--color-mode", choices=["RGB", "RGBA"], default="RGB")
+    p_rd.add_argument("--telemetry-out", type=pathlib.Path, default=None)
+
+    p_bn = sub.add_parser("bench", help="Benchmark cold per-shot vs scene-batched vs cache hit vs preview (B05)")
+    p_bn.add_argument("story")
+    p_bn.add_argument("ep")
+    p_bn.add_argument("--aspect", choices=["16x9", "9x16"], default="16x9")
+    p_bn.add_argument("--samples", type=int, default=20)
+    p_bn.add_argument("--scale", type=float, default=0.5)
+    p_bn.add_argument("--preview-stride", type=int, default=2)
+    p_bn.add_argument("--device", choices=["auto", "cpu", "gpu", "optix", "cuda"], default="auto")
+    p_bn.add_argument("--out-json", type=pathlib.Path, default=None)
 
     p_snd = sub.add_parser("sound", help="Mix episode master audio WAV (-14 LUFS, silent cuts, SFX)")
     p_snd.add_argument("story")
@@ -290,12 +306,32 @@ def main() -> int:
 
     if args.cmd == "render":
         from engine.render_shot import render_shot
-        ep_dir = (REPO_ROOT / "stories" / args.story / "episodes" / args.ep).resolve()
+        from pipeline.common import load_episode
+        ep = load_episode(args.story, args.ep)
         res = render_shot(
-            ep_dir, shot_id=args.shot, aspect=args.aspect, samples=args.samples,
+            ep.dir.resolve(), shot_id=args.shot, aspect=args.aspect, samples=args.samples,
             res_scale=args.scale, stills_only=args.stills_only,
             overview_out=args.overview.resolve() if args.overview else None,
             force=args.force, fast_cpu_mode=args.fast_cpu,
+            frame_stride=args.stride, render_mode=args.mode,
+            device=args.device, color_mode=args.color_mode,
+            telemetry_out=args.telemetry_out.resolve() if args.telemetry_out else None,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "bench":
+        from engine.render_shot import run_render_benchmark
+        from pipeline.common import load_episode
+        ep = load_episode(args.story, args.ep)
+        res = run_render_benchmark(
+            ep.dir.resolve(),
+            aspect=args.aspect,
+            samples=args.samples,
+            res_scale=args.scale,
+            preview_stride=args.preview_stride,
+            device=args.device,
+            out_json=args.out_json.resolve() if args.out_json else None,
         )
         print(json.dumps(res, indent=2))
         return 0

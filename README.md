@@ -90,7 +90,8 @@ python3 pchkm.py repace <story> <ep>                         # Sesuaikan tempo m
 python3 pchkm.py slice-diorama <src> <out>                   # Potong 1 layer diorama #FFFFFF anti-halo
 python3 pchkm.py slice-kit <src> <out_dir> --names n1 n2 n3 n4  # Potong lembar modular 2x2 #FFFFFF
 python3 pchkm.py decompose-char <turnaround> <parts_dir> <anchors>  # Dekomposisi turnaround menjadi 13 part rig + QA overlay
-python3 pchkm.py render <story> <ep> --shot <id>              # Render Blender 24 FPS Hybrid CFR dengan SHA-256 cache
+python3 pchkm.py render <story> <ep> --shot <id>              # Render Blender 24 FPS Hybrid CFR dengan SHA-256 cache (`--mode final --stride 1`)
+python3 pchkm.py bench <story> <ep>                          # Benchmark performa B05 (cold vs scene-batched vs cache vs preview)
 python3 pchkm.py sound <story> <ep>                          # Mix master audio WAV (-14 LUFS, silent beats, SFX) + .srt
 python3 pchkm.py mux <story> <ep> --shots ... --audio ... --out ...  # Gabung shot + audio + SRT + watermark ke MP4 CFR 24 fps
 python3 pchkm.py covers --still <png> --out <jpg> --kind thumb16 --text "..."  # Buat thumbnail 16:9 / cover part 9:16

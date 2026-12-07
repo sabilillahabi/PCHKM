@@ -92,6 +92,35 @@ def hex_to_linear_rgb(hex_color: str) -> tuple[float, float, float]:
     return (to_lin(r), to_lin(g), to_lin(b))
 
 
+GPU_BACKEND_ORDER = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
+
+
+def select_render_device_config(
+    device_pref: str = "auto",
+    available_backends: list[str] | None = None,
+) -> dict[str, Any]:
+    """Select Cycles CPU/GPU backend with deterministic priority and safe CPU fallback (B05)."""
+    pref = str(device_pref or "auto").strip().lower()
+    avail = [str(b).strip().upper() for b in (available_backends or []) if str(b).strip()]
+
+    if pref == "cpu":
+        return {"device": "CPU", "compute_backend": "CPU", "fallback_to_cpu": False}
+
+    if pref in {"optix", "cuda", "hip", "metal", "oneapi"}:
+        want = pref.upper()
+        if available_backends is None or want in avail:
+            return {"device": "GPU", "compute_backend": want, "fallback_to_cpu": False}
+        return {"device": "CPU", "compute_backend": "CPU", "fallback_to_cpu": True}
+
+    if pref in {"auto", "gpu"}:
+        for cand in GPU_BACKEND_ORDER:
+            if cand in avail:
+                return {"device": "GPU", "compute_backend": cand, "fallback_to_cpu": False}
+        return {"device": "CPU", "compute_backend": "CPU", "fallback_to_cpu": (pref == "gpu")}
+
+    raise ValueError(f"Preferensi render device '{device_pref}' tidak valid (gunakan auto/cpu/gpu/optix/cuda).")
+
+
 def reset_scene() -> bpy.types.Scene:
     """Clear default Blender objects/materials/images and return a clean scene."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -99,6 +128,27 @@ def reset_scene() -> bpy.types.Scene:
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.scale_length = 1.0
     return scene
+
+
+def _detect_blender_gpu_backends() -> list[str]:
+    """Probe Cycles GPU compute backends inside Blender runtime safely."""
+    if bpy is None:
+        return []
+    found: list[str] = []
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for backend in GPU_BACKEND_ORDER:
+            try:
+                prefs.compute_device_type = backend
+                prefs.get_devices()
+                devs = [d for d in prefs.devices if d.type == backend]
+                if devs:
+                    found.append(backend)
+            except Exception:
+                continue
+    except Exception:
+        return []
+    return found
 
 
 def configure_cycles(
@@ -110,10 +160,25 @@ def configure_cycles(
     res_x: int = 1280,
     res_y: int = 720,
     fast_cpu_mode: bool = False,
-) -> None:
+    color_mode: str = "RGB",
+    device_pref: str = "auto",
+) -> dict[str, Any]:
     """Configure Cycles CPU/GPU settings locked in docs/03-3d-blocking-and-rig.md."""
     scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
+    avail_backends = _detect_blender_gpu_backends() if str(device_pref).lower() != "cpu" else []
+    dev_cfg = select_render_device_config(device_pref, available_backends=avail_backends)
+    scene.cycles.device = dev_cfg["device"]
+    if dev_cfg["device"] == "GPU":
+        try:
+            prefs = bpy.context.preferences.addons["cycles"].preferences
+            prefs.compute_device_type = dev_cfg["compute_backend"]
+            prefs.get_devices()
+            for dev in prefs.devices:
+                dev.use = (dev.type == dev_cfg["compute_backend"])
+        except Exception:
+            scene.cycles.device = "CPU"
+            dev_cfg = {"device": "CPU", "compute_backend": "CPU", "fallback_to_cpu": True}
+
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = 0.05 if fast_cpu_mode else 0.035
@@ -146,7 +211,7 @@ def configure_cycles(
     scene.render.resolution_y = res_y
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.color_mode = str(color_mode or "RGB").upper()
     if fast_cpu_mode:
         scene.render.image_settings.compression = 0
 
@@ -162,6 +227,7 @@ def configure_cycles(
     # Filmic / AgX balanced nocturnal color management.
     scene.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in scene.view_settings.bl_rna.properties["view_transform"].enum_items] else "Filmic"
     scene.view_settings.exposure = 0.10
+    return dev_cfg
 
 
 def setup_world_and_lights(scene: bpy.types.Scene, lights_cfg: dict[str, Any]) -> None:
