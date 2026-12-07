@@ -25,6 +25,14 @@ parts:
         text: "Kalimat hook 0-3 detik mandiri yang langsung menaruh konflik atau anomali konkret."
         shot: s01
         pause_after: 0.35
+        characters_in_scene: [tokoh_utama]
+        wardrobe: {tokoh_utama: default}
+        props:
+          - {name: senter, state: in-hand, owner: tokoh_utama, location: tangan_kiri_tokoh}
+        posture: {tokoh_utama: standing}
+        location_time: {location: gerbang_makam, time: night}
+        action: "berhenti di depan gerbang sambil menyorotkan senter"
+        transition: cut
 
       - id: b002
         speaker: narrator

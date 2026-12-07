@@ -61,7 +61,15 @@ shots:
   - id: s01
     scene: graveyard_gate
     beats: [b001]
-    max_duration_sec: 4.0
+    duration_sec: 4.0
+    shot_type: wide            # establishing | wide | medium | close-up | extreme-close-up | insert | over-the-shoulder
+    eyeline: off-camera-right  # camera | off-camera-left | off-camera-right | down | up | at-subject | away
+    intent: establish          # WAJIB (docs/06-shared-schema.md): establish | reveal | reaction | transition | suspense-hold | exposition | scare | callback
+    reveal:
+      type: none               # none | turn-and-smile | entrance | object-reveal | identity-reveal | name-reveal
+      timing: null             # null bila type == none, string beat/timestamp bila type != none
+    camera_side: front         # front | reverse | ots_left | ots_right | side_left | side_right
+    # Opsional untuk B03: action_events: [{id: hit_01, actor: tokoh_utama, time_sec: 1.4, rig_part: arm_upper_L_deg, target_prop: prop_kentongan, sfx_beat: b001}]
     cameras:
       landscape_16x9:
         lens_mm: 38
@@ -70,6 +78,7 @@ shots:
         start_pos: [0.0, -3.6, 1.35]
         end_pos:   [0.0, -3.0, 1.38]
         look_at:   [0.0, 1.8, 1.25]
+        # Opsional multi-keyframe (B02): keyframes: [{time_sec: 0.0, pos: [...], look_at: [...], easing: hold}, {time_sec: 2.5, pos: [...], look_at: [...], easing: snap_push}]
       portrait_9x16:
         lens_mm: 42
         dof_fstop: 4.0

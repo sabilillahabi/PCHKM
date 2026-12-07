@@ -266,6 +266,7 @@ def build_job_payload(
         "shot_id": shot_id,
         "aspect": aspect,
         "fps": fps,
+        "duration_sec": duration,
         "total_frames": total_frames,
         "rig_step": max(1, fps // rig_fps),
         "cam_step": max(1, fps // cam_fps),
@@ -277,6 +278,13 @@ def build_job_payload(
         "use_denoising": bool(rprof.get("use_denoising", False)),
         "fast_cpu_mode": bool(fast_cpu_mode),
         "analytic_lighting": bool(rprof.get("analytic_lighting", False)),
+        "shot_meta": {
+            "intent": shot.get("intent"),
+            "shot_type": shot.get("shot_type"),
+            "eyeline": shot.get("eyeline"),
+            "reveal": shot.get("reveal"),
+            "camera_side": shot.get("camera_side"),
+        },
         "stage": stage_payload,
         "characters": chars_payload,
         "camera": cam_cfg,
@@ -338,6 +346,7 @@ def render_shot(
         payload["stage"].get("layers", []),
         payload["camera"],
         aspect=aspect,
+        duration_sec=float(payload.get("duration_sec", 4.0)),
     )
 
     shot_hash = compute_shot_hash(payload)

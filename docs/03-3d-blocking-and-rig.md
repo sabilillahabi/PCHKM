@@ -98,5 +98,13 @@ Setiap shot dirender ke urutan PNG lalu dibungkus FFmpeg dengan parameter aman u
 ## 6. Ringkasan Schema `blocking.yaml` & `rig_anim.yaml`
 
 Lihat contoh lengkap yang siap pakai di `stories/_template/episodes/ep01/blocking.yaml` dan `stories/_template/episodes/ep01/rig_anim.yaml`:
-- `blocking.yaml` mendefinisikan `stage_layers` (`Z0`..`Z5`), `lights` (ufuk, bulan, senter), `fog_planes`, dan `shots[]` (rentang beat, durasi, posisi & jalur kamera 16:9 + 9:16, fokus DOF).
-- `rig_anim.yaml` mendefinisikan daftar `characters[]` dalam shot, `posture`, `parts_profile`, dan `actions[]` per detik/beat (`walk_step`, `head_turn`, `flashlight_sweep`, `off_hand_guard`, `blink`, `expression_swap`, `micro_hold`).
+- `blocking.yaml` mendefinisikan `scenes:` (`layers` `Z0`..`Z5`, `lights`, `fog_planes`), serta `shots[]` (`duration_sec`, `shot_type`, `eyeline`, **`intent` wajib**, `reveal: {type, timing}`, `camera_side`, `keyframes:` multi-titik + `easing`, dan `action_events`).
+- `rig_anim.yaml` mendefinisikan `pose` (`standing|sitting|back|profile`), `rot_z_deg`, `flip_x`, `part_variants`/`variants` dari `story.yaml`, `attached_props` (parent ke `arm_lower_L/R`, `torso`, `head_neutral`), `expression_track`, dan `tracks`.
+
+---
+
+## 7. Standar V3: Multi-Stage (B01), Multi-Camera (B02), Aksi & Properti (B03-B04)
+
+1. **Multi-Stage `scenes:` (`B01`):** Satu episode boleh mendefinisikan beberapa stage berbeda (mis. `pos_ronda_front` dan `pos_ronda_reverse`) agar setiap perpindahan ruang atau arah hadap punya pencahayaan, prop, dan prompt diorama 6 lapis sendiri (`python3 pchkm.py prompts <story> <ep> --from-blocking`).
+2. **Multi-Keyframe & Stage Reverse/OTS (`B02`):** Kamera mendukung kurva multi-titik (`smoothstep`, `linear`, `hold`, `ease_in`, `ease_out`, `snap_push`) pada 24 FPS on-ones. Jangan melakukan orbit paksa melewati `35 deg` pada flat 2.5D card (`validate_shot_camera_rig`); buat stage `reverse`/`OTS` terpisah (`rot_z_deg: 180` atau framing baru) yang lulus `validate_camera_overscan()`, serta jaga aturan 180-deg axis (`axis_cross_justified: true` bila sengaja melintasi sumbu).
+3. **Semantik Aksi & Kontinuitas (`B03`, `B04`, `A09`):** Prop bergerak/benturan (`action_events`) mengunci keyframe rig, impuls prop, dan `sound.yaml` SFX dalam `<= 0.15s`. Prop genggam memakai `attached_props` socket dengan batas skala metrik fisik (bukan ukuran raksasa `0.31m`-`0.38m`), sedangkan backdrop `Z0/Z1` memakai `atmospheric_edge_blend` agar menyatu lembut dengan kabut tanpa menghilangkan ketajaman cardstock `Z2-Z5`.

@@ -190,10 +190,71 @@ def build_prop_prompts(ep: Episode, props: list[dict[str, Any]] | None = None) -
     return out
 
 
-def export_episode_prompts(ep: Episode, location_desc: str, out_md: pathlib.Path | None = None) -> dict[str, Any]:
+def build_multistage_diorama_prompts(
+    ep: Episode,
+    blocking_path: pathlib.Path | None = None,
+    fallback_location: str = "rural Central Java mossy stone graveyard at night",
+) -> list[dict[str, str]]:
+    """Generate 6-layer Z0..Z5 diorama prompts per stage defined in blocking.yaml (B01)."""
+    bpath = blocking_path or (ep.dir / "blocking.yaml")
+    scenes: dict[str, Any] = {}
+    if bpath.exists():
+        loaded = yaml.safe_load(bpath.read_text(encoding="utf-8")) or {}
+        if isinstance(loaded, dict) and isinstance(loaded.get("scenes"), dict):
+            scenes = loaded["scenes"]
+
+    if not scenes:
+        items = build_diorama_prompts(ep, fallback_location)
+        for item in items:
+            item["scene_id"] = "default"
+        return items
+
+    out: list[dict[str, str]] = []
+    for scene_id, sc_cfg in scenes.items():
+        if not isinstance(sc_cfg, dict):
+            continue
+        loc_desc = str(
+            sc_cfg.get("location_desc") or sc_cfg.get("description") or str(scene_id).replace("_", " ")
+        ).strip()
+        role = str(sc_cfg.get("stage_role") or sc_cfg.get("camera_side") or "").lower()
+        if "reverse" in role or "ots" in role or "reverse" in str(scene_id).lower():
+            loc_desc += (
+                ". Viewed as a dedicated reverse / over-the-shoulder backdrop stage facing the opposite sightline "
+                "cleanly head-on (zero forced 2.5D card orbit)"
+            )
+        for item in build_diorama_prompts(ep, loc_desc):
+            staged = dict(item)
+            staged["scene_id"] = str(scene_id)
+            staged["id"] = f"{scene_id}_{item['id']}"
+            out.append(staged)
+    return out
+
+
+def export_episode_prompts(
+    ep: Episode,
+    location_desc: str,
+    out_md: pathlib.Path | None = None,
+    from_blocking: bool = False,
+) -> dict[str, Any]:
     """Generate and optionally save all modular prompts for an episode to Markdown."""
     chars = build_character_prompts(ep)
-    diorama = build_diorama_prompts(ep, location_desc)
+    bpath = ep.dir / "blocking.yaml"
+    scene_count = 1
+    use_multi = bool(from_blocking)
+    if bpath.exists():
+        bdata = yaml.safe_load(bpath.read_text(encoding="utf-8")) or {}
+        if isinstance(bdata, dict) and isinstance(bdata.get("scenes"), dict) and bdata["scenes"]:
+            scene_count = len(bdata["scenes"])
+            if scene_count >= 2:
+                use_multi = True
+
+    if use_multi:
+        diorama = build_multistage_diorama_prompts(ep, fallback_location=location_desc)
+        stage_count = len({d.get("scene_id", "default") for d in diorama}) or scene_count
+    else:
+        diorama = build_diorama_prompts(ep, location_desc)
+        stage_count = 1
+
     props = build_prop_prompts(ep)
     if out_md is not None:
         out_md.parent.mkdir(parents=True, exist_ok=True)
@@ -212,6 +273,7 @@ def export_episode_prompts(ep: Episode, location_desc: str, out_md: pathlib.Path
     return {
         "character_prompts": len(chars),
         "diorama_prompts": len(diorama),
+        "stage_count": stage_count,
         "prop_prompts": len(props),
         "out_md": str(out_md) if out_md else None,
     }

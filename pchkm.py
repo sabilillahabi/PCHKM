@@ -96,6 +96,7 @@ def main() -> int:
     p_pr.add_argument("ep")
     p_pr.add_argument("--location", default="rural Central Java mossy stone graveyard at night")
     p_pr.add_argument("--out", type=pathlib.Path, default=None)
+    p_pr.add_argument("--from-blocking", action="store_true", help="Generate diorama prompts per stage in blocking.yaml")
 
     p_tts = sub.add_parser("tts", help="Synthesize Gemini 3.8 Flash Expressive TTS")
     p_tts.add_argument("story")
@@ -228,7 +229,7 @@ def main() -> int:
         from pipeline.prompts import export_episode_prompts
         ep = load_episode(args.story, args.ep)
         out_md = args.out or (ep.dir / "prompts_modular.md")
-        print(json.dumps(export_episode_prompts(ep, args.location, out_md=out_md), indent=2))
+        print(json.dumps(export_episode_prompts(ep, args.location, out_md=out_md, from_blocking=args.from_blocking), indent=2))
         return 0
 
     if args.cmd == "tts":
