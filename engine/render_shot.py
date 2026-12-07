@@ -597,10 +597,15 @@ def render_episode_batched(
 
     for sc_id, entries in misses_by_scene.items():
         scene_raw = blocking["scenes"][sc_id]
+        scene_events = [
+            ev
+            for ent in entries
+            for ev in (ent["payload"].get("stage", {}).get("action_events") or [])
+        ]
         batch_stage: dict[str, Any] = {
             "lights": dict(scene_raw.get("lights") or {}),
             "fog_planes": list(scene_raw.get("fog_planes") or []),
-            "action_events": [],
+            "action_events": scene_events,
             "layers": [],
         }
         if "ground" in scene_raw:
