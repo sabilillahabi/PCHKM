@@ -6,6 +6,7 @@ Commands:
   check           Run story de-slop + channel voice lock + sound + YouTube packaging checks
   prompts         Export 2-step character prompts (Turnaround -> Sheet A/B) + 6-layer diorama prompts
   tts             Synthesize expressive Gemini 3.8 Flash TTS (Varo/Aoede/cast)
+  verify-tts      Verify TTS WAV or final mix integrity against approved script (A07)
   repace          Pitch-preserving tempo adjustment (<= 1.25) toward ~115 wpm + tts.locked
   slice-diorama   Anti-halo #FFFFFF cutout for a single diorama layer
   slice-kit       Slice a 2x2 #FFFFFF modular foliage/prop sheet
@@ -102,6 +103,15 @@ def main() -> int:
     p_rep.add_argument("--max-gap", type=float, default=0.8)
     p_rep.add_argument("--beats", default=None)
     p_rep.add_argument("--sample", default=None)
+    p_rep.add_argument("--verify-tts", action="store_true", help="Run A07 Whisper integrity gate before locking tts.locked")
+
+    p_vt = sub.add_parser("verify-tts", help="Verify TTS WAV or final mix integrity against approved script (A07)")
+    p_vt.add_argument("story")
+    p_vt.add_argument("ep")
+    p_vt.add_argument("--beats", default=None)
+    p_vt.add_argument("--mix", type=pathlib.Path, default=None)
+    p_vt.add_argument("--mode", choices=["shorts", "long"], default="shorts")
+    p_vt.add_argument("--part", type=int, default=None)
 
     p_sd = sub.add_parser("slice-diorama", help="Anti-halo #FFFFFF cutout for a single diorama layer")
     p_sd.add_argument("src", type=pathlib.Path)
@@ -149,6 +159,8 @@ def main() -> int:
     p_mux.add_argument("--out", type=pathlib.Path, required=True)
     p_mux.add_argument("--aspect", choices=["16x9", "9x16"], default="9x16")
     p_mux.add_argument("--srt", type=pathlib.Path, default=None)
+    p_mux.add_argument("--allow-av-drift", action="store_true", help="Disable strict AV duration & reuse guard")
+    p_mux.add_argument("--callbacks", type=int, nargs="*", default=None, help="Logged callback clip indices")
 
     p_cov = sub.add_parser("covers", help="Build 16:9 thumbnail and/or minimal 9:16 part cover")
     p_cov.add_argument("--still", type=pathlib.Path, required=True)
@@ -167,10 +179,13 @@ def main() -> int:
         p_rev.add_argument("--video", type=pathlib.Path, default=None)
         p_rev.add_argument("--audio", type=pathlib.Path, default=None)
         p_rev.add_argument("--subtitle", type=pathlib.Path, default=None)
+        p_rev.add_argument("--subtitle-report", type=pathlib.Path, default=None)
         p_rev.add_argument("--creative-qc", type=pathlib.Path, default=None)
         p_rev.add_argument("--market-qc", type=pathlib.Path, default=None)
         p_rev.add_argument("--maker", default="agoy")
         p_rev.add_argument("--release-gate", action="store_true", help="Require full Technical + Creative PASS for exit 0")
+        p_rev.add_argument("--check-freeze", action="store_true")
+        p_rev.add_argument("--check-av-sync", action="store_true")
         p_rev.add_argument("--out-json", type=pathlib.Path, default=None)
         p_rev.add_argument("--long", action="store_true", help="Review as 16:9 Long-form (disables 2:55 Short cap)")
 
@@ -207,8 +222,28 @@ def main() -> int:
         from pipeline.repace import repace_episode
         ep = load_episode(args.story, args.ep)
         bf = {x.strip() for x in args.beats.split(",") if x.strip()} if args.beats else None
-        print(json.dumps(repace_episode(ep, tempo=args.tempo, max_gap=args.max_gap, beat_filter=bf, sample_beat=args.sample), indent=2))
+        print(json.dumps(repace_episode(
+            ep,
+            tempo=args.tempo,
+            max_gap=args.max_gap,
+            beat_filter=bf,
+            sample_beat=args.sample,
+            verify_integrity=args.verify_tts,
+        ), indent=2))
         return 0
+
+    if args.cmd == "verify-tts":
+        from pipeline.common import load_episode
+        from pipeline.whisper_sync import validate_episode_tts_integrity, validate_mix_against_script
+        ep = load_episode(args.story, args.ep)
+        if args.mix is not None:
+            res = validate_mix_against_script(ep, args.mix, mode=args.mode, part_num=args.part)
+        else:
+            bf = {x.strip() for x in args.beats.split(",") if x.strip()} if args.beats else None
+            targets = [b for b in ep.beats if b.text.strip() and (bf is None or b.id in bf)]
+            res = validate_episode_tts_integrity(ep, beats=targets)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res["pass"] else 1
 
     if args.cmd == "slice-diorama":
         from pipeline.asset_slicer import cutout_diorama_layer
@@ -258,7 +293,17 @@ def main() -> int:
         from pipeline.common import load_episode
         from pipeline.mux import mux_final_video
         ep = load_episode(args.story, args.ep)
-        res = mux_final_video(ep, args.shots, args.audio, args.out, aspect=args.aspect, srt_path=args.srt)
+        callbacks = set(args.callbacks) if args.callbacks else None
+        res = mux_final_video(
+            ep,
+            args.shots,
+            args.audio,
+            args.out,
+            aspect=args.aspect,
+            srt_path=args.srt,
+            strict_av_sync=not args.allow_av_drift,
+            allowed_callbacks=callbacks,
+        )
         print(json.dumps(res, indent=2))
         return 0
 
@@ -293,6 +338,9 @@ def main() -> int:
             creative_qc=creative_qc,
             market_qc=market_qc,
             maker=args.maker,
+            check_av_sync=args.check_av_sync,
+            check_freeze=args.check_freeze,
+            subtitle_timing_report=args.subtitle_report,
         )
         out_str = json.dumps(rep, indent=2, ensure_ascii=False)
         if args.out_json is not None:

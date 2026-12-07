@@ -84,6 +84,7 @@ python3 pchkm.py check-repo                                  # Cek invariant rep
 python3 pchkm.py check <story> <ep>                          # Cek story de-slop, voice lock, sound, YouTube SEO & QC teknis awal
 python3 pchkm.py prompts <story> <ep>                        # Ekspor prompt 2 langkah karakter + 6-layer diorama
 python3 pchkm.py tts <story> <ep>                            # Generate Gemini 3.8 Flash TTS (Varo/Aoede/cast)
+python3 pchkm.py verify-tts <story> <ep>                     # Cek integritas WAV/mix vs naskah via Whisper (A07)
 python3 pchkm.py repace <story> <ep>                         # Sesuaikan tempo menuju ~115 wpm (maks 1.25) + tts.locked
 python3 pchkm.py slice-diorama <src> <out>                   # Potong 1 layer diorama #FFFFFF anti-halo
 python3 pchkm.py slice-kit <src> <out_dir> --names n1 n2 n3 n4  # Potong lembar modular 2x2 #FFFFFF

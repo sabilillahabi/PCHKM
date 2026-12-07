@@ -9,11 +9,14 @@ Guarantees:
 
 from __future__ import annotations
 
+import json
 import pathlib
+import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
-from .common import Beat, Episode, count_words, probe_duration, strip_inline_tags
+from .common import INLINE_TAG_RE, Beat, Episode, count_words, probe_duration, strip_inline_tags
+from .whisper_sync import _sha256_file, align_segments_with_whisper
 
 
 @dataclass
@@ -130,6 +133,141 @@ def write_srt(
             idx += 1
     out_path.write_text("\n".join(blocks), encoding="utf-8")
     return out_path
+
+
+def write_srt_timed(
+    segments: list[TimedSegment],
+    out_path: pathlib.Path,
+    audio_path: pathlib.Path | None = None,
+    transcriber: Callable[[pathlib.Path], dict[str, Any]] | None = None,
+    cache_dir: pathlib.Path | None = None,
+    max_chars_per_line: int = 30,
+    output_label: str = "default",
+    report_out: pathlib.Path | None = None,
+) -> dict[str, Any]:
+    """Export SRT aligned via measured Whisper word timings + RMS onset verification (A06)."""
+    aligned = align_segments_with_whisper(
+        segments,
+        audio_path=audio_path,
+        transcriber=transcriber,
+        cache_dir=cache_dir,
+        max_chars_per_line=max_chars_per_line,
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    blocks: list[str] = []
+    for idx, cue in enumerate(aligned["cues"], 1):
+        blocks.append(
+            f"{idx}\n"
+            f"{_fmt_srt_time(float(cue['start_sec']))} --> {_fmt_srt_time(float(cue['end_sec']))}\n"
+            f"{cue['text']}\n"
+        )
+    out_path.write_text("\n".join(blocks), encoding="utf-8")
+
+    rep_path = report_out or out_path.with_suffix(".timing.json")
+    audio_sha = _sha256_file(audio_path) if (audio_path is not None and audio_path.exists()) else None
+    report: dict[str, Any] = {
+        "output_label": output_label,
+        "srt_path": str(out_path),
+        "audio_path": str(audio_path) if audio_path else None,
+        "audio_sha256": audio_sha,
+        "whisper_beats": aligned["whisper_beats"],
+        "fallback_beats": aligned["fallback_beats"],
+        "requires_manual_verification": aligned["requires_manual_verification"],
+        "verified_by": "",
+        "verified_decision": "",
+        "max_rms_adjustment_sec": aligned["max_rms_adjustment_sec"],
+        "cues": aligned["cues"],
+    }
+    rep_path.parent.mkdir(parents=True, exist_ok=True)
+    rep_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"srt_path": str(out_path), "report_path": str(rep_path), **report}
+
+
+def _parse_srt_ts_sec(ts: str) -> float:
+    hms, ms = ts.strip().replace(".", ",").split(",")
+    h, m, s = [int(x) for x in hms.split(":")]
+    return h * 3600.0 + m * 60.0 + s + (int(ms) / 1000.0)
+
+
+def verify_subtitle_timing(
+    srt_path: pathlib.Path,
+    timing_report_path: pathlib.Path | None = None,
+) -> dict[str, Any]:
+    """Verify SRT formatting, non-overlap, tag stripping, and proportional fallback verification (A06)."""
+    if not srt_path.exists():
+        return {
+            "srt_path": str(srt_path),
+            "status": "NEEDS_FIX",
+            "pass": False,
+            "cue_count": 0,
+            "unverified_fallback": False,
+            "errors": [f"File SRT tidak ditemukan: {srt_path}"],
+            "warnings": [],
+        }
+
+    raw = srt_path.read_text(encoding="utf-8")
+    errors: list[str] = []
+    warnings: list[str] = []
+    if "\u2014" in raw:
+        errors.append("Subtitle mengandung em dash (U+2014).")
+
+    blocks = [b for b in raw.strip().split("\n\n") if b.strip()]
+    prev_end = -1.0
+    cue_count = 0
+    for b_idx, blk in enumerate(blocks, 1):
+        lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
+        if len(lines) < 3 or "-->" not in lines[1]:
+            errors.append(f"Cue #{b_idx} format SRT tidak valid.")
+            continue
+        cue_count += 1
+        t0_s, t1_s = [p.strip() for p in lines[1].split("-->")]
+        try:
+            t0 = _parse_srt_ts_sec(t0_s)
+            t1 = _parse_srt_ts_sec(t1_s)
+        except Exception:
+            errors.append(f"Cue #{b_idx} timestamp SRT tidak valid: {lines[1]}")
+            continue
+        if t1 <= t0:
+            errors.append(f"Cue #{b_idx} end ({t1:.3f}s) <= start ({t0:.3f}s).")
+        if prev_end >= 0 and t0 < prev_end - 0.005:
+            errors.append(f"Cue #{b_idx} overlap dengan cue sebelumnya ({t0:.3f}s < {prev_end:.3f}s).")
+        prev_end = t1
+        cue_txt = " ".join(lines[2:])
+        if INLINE_TAG_RE.search(cue_txt):
+            errors.append(f"Cue #{b_idx} membocorkan tag vokal inline: {cue_txt}")
+
+    rep_p = timing_report_path or srt_path.with_suffix(".timing.json")
+    unverified_fallback = False
+    fallback_beats: list[str] = []
+    if rep_p.exists():
+        rep = json.loads(rep_p.read_text(encoding="utf-8"))
+        fallback_beats = list(rep.get("fallback_beats") or [])
+        v_by = str(rep.get("verified_by") or "").strip()
+        v_dec = str(rep.get("verified_decision") or "").strip()
+        if fallback_beats and (not v_by or not v_dec):
+            unverified_fallback = True
+            warnings.append(
+                f"Subtitle beat {fallback_beats} memakai proportional fallback dan wajib diverifikasi sebelum publish."
+            )
+
+    if errors:
+        status = "NEEDS_FIX"
+    elif unverified_fallback:
+        status = "PENDING_REVIEW"
+    else:
+        status = "PASS"
+
+    return {
+        "srt_path": str(srt_path),
+        "timing_report": str(rep_p) if rep_p.exists() else None,
+        "status": status,
+        "pass": status == "PASS",
+        "cue_count": cue_count,
+        "fallback_beats": fallback_beats,
+        "unverified_fallback": unverified_fallback,
+        "errors": errors,
+        "warnings": warnings,
+    }
 
 
 def _fmt_ass_time(srt_ts: str) -> str:

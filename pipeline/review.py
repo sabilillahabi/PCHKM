@@ -321,8 +321,13 @@ def build_mute_contact_sheet(
     return out_png
 
 
-def review_video_file(mp4_path: pathlib.Path, is_short: bool = True) -> dict[str, Any]:
-    """Run all deterministic technical checks (CFR 24, duration <= 2:55, LUFS, TP, 0-3s audio) on an MP4."""
+def review_video_file(
+    mp4_path: pathlib.Path,
+    is_short: bool = True,
+    check_freeze: bool = False,
+    allowed_freeze_windows: list[tuple[float, float]] | None = None,
+) -> dict[str, Any]:
+    """Run deterministic technical checks (CFR 24, <=2:55 Shorts cap, LUFS/TP all formats, 0-3s audio, freeze)."""
     failures: list[str] = []
     vinfo = probe_video_stream(mp4_path)
     dur = probe_duration(mp4_path)
@@ -344,12 +349,25 @@ def review_video_file(mp4_path: pathlib.Path, is_short: bool = True) -> dict[str
     if not opening["pass"]:
         failures.extend(opening["reasons"])
 
+    freezes: list[dict[str, Any]] = []
+    if check_freeze:
+        from .mux import detect_unintended_freezes
+
+        freezes = detect_unintended_freezes(
+            mp4_path, min_freeze_sec=2.0, allowed_windows=allowed_freeze_windows
+        )
+        for fr in freezes:
+            failures.append(
+                f"Unintended freeze terdeteksi ({fr['start_sec']:.2f}s..{fr['end_sec']:.2f}s, {fr['duration_sec']:.2f}s)."
+            )
+
     return {
         "file": str(mp4_path),
         "duration_sec": round(dur, 3),
         "video": vinfo,
         "loudness": loud,
         "opening_audio": opening,
+        "freezes": freezes,
         "failures": failures,
         "pass": len(failures) == 0,
     }
@@ -366,6 +384,10 @@ def review_episode(
     market_qc: dict[str, Any] | None = None,
     maker: str = "agoy",
     lead_time: dict[str, Any] | None = None,
+    check_av_sync: bool = False,
+    check_freeze: bool = False,
+    allowed_freeze_windows: list[tuple[float, float]] | None = None,
+    subtitle_timing_report: pathlib.Path | None = None,
 ) -> dict[str, Any]:
     """Run permanent Three-Layer QC across technical, creative, and market layers with hash-bound PASS."""
     story_rep = check_story(ep)
@@ -374,13 +396,20 @@ def review_episode(
 
     video_rep: dict[str, Any] | None = None
     contact_sheet_path: str | None = None
+    sub_rep: dict[str, Any] | None = None
+    av_sync_rep: dict[str, Any] | None = None
     tech_findings: list[dict[str, Any]] = []
     has_needs_fix = False
     has_pending = False
 
     if video_mp4 is not None:
         if video_mp4.exists():
-            video_rep = review_video_file(video_mp4, is_short=is_short)
+            video_rep = review_video_file(
+                video_mp4,
+                is_short=is_short,
+                check_freeze=check_freeze,
+                allowed_freeze_windows=allowed_freeze_windows,
+            )
             if make_contact_sheet:
                 cs_out = ep.output_dir / f"{video_mp4.stem}_mute_contact.png"
                 build_mute_contact_sheet(video_mp4, cs_out)
@@ -409,17 +438,60 @@ def review_episode(
             )
         )
 
-    if subtitle_path is not None and not subtitle_path.exists():
-        has_needs_fix = True
-        tech_findings.append(
-            make_finding(
-                timestamp="00:00",
-                severity="critical",
-                evidence=f"File subtitle tidak ditemukan: {subtitle_path}",
-                decision="",
-                reviewer="pchkm-technical-auto",
+    if subtitle_path is not None:
+        if not subtitle_path.exists():
+            has_needs_fix = True
+            tech_findings.append(
+                make_finding(
+                    timestamp="00:00",
+                    severity="critical",
+                    evidence=f"File subtitle tidak ditemukan: {subtitle_path}",
+                    decision="",
+                    reviewer="pchkm-technical-auto",
+                )
             )
-        )
+        else:
+            from .timeline import verify_subtitle_timing
+
+            sub_rep = verify_subtitle_timing(subtitle_path, timing_report_path=subtitle_timing_report)
+            for serr in sub_rep.get("errors") or []:
+                has_needs_fix = True
+                tech_findings.append(
+                    make_finding(
+                        timestamp="00:00",
+                        severity="critical",
+                        evidence=f"subtitle_check error: {serr}",
+                        decision="",
+                        reviewer="pchkm-technical-auto",
+                    )
+                )
+            if sub_rep.get("unverified_fallback"):
+                has_pending = True
+                tech_findings.append(
+                    make_finding(
+                        timestamp="00:00",
+                        severity="major",
+                        evidence="; ".join(sub_rep.get("warnings") or ["Proportional subtitle fallback wajib diverifikasi."]),
+                        decision="",
+                        reviewer="pchkm-technical-auto",
+                    )
+                )
+
+    if check_av_sync:
+        from .mux import validate_blocking_vs_timeline
+
+        av_sync_rep = validate_blocking_vs_timeline(ep, mode="shorts" if is_short else "long")
+        for aerr in av_sync_rep.get("errors") or []:
+            has_needs_fix = True
+            tech_findings.append(
+                make_finding(
+                    timestamp="00:00",
+                    severity="critical",
+                    evidence=f"av_sync error: {aerr}",
+                    decision="",
+                    reviewer="pchkm-technical-auto",
+                )
+            )
 
     for rej in story_rep.get("rejects") or []:
         has_needs_fix = True
@@ -580,5 +652,7 @@ def review_episode(
         "youtube_check": yt_rep,
         "sound_errors": sound_errs,
         "video_check": video_rep,
+        "subtitle_check": sub_rep,
+        "av_sync_check": av_sync_rep,
         "mute_contact_sheet": contact_sheet_path,
     }

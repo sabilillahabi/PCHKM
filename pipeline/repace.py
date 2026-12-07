@@ -64,6 +64,8 @@ def repace_episode(
     max_gap: float = 0.8,
     beat_filter: set[str] | None = None,
     sample_beat: str | None = None,
+    verify_integrity: bool = False,
+    transcriber: Any = None,
 ) -> dict[str, Any]:
     """Adjust existing TTS clips toward ~115 wpm, backing up originals and locking script.yaml."""
     if not (MIN_SAFE_TEMPO <= tempo <= MAX_SAFE_TEMPO):
@@ -87,6 +89,7 @@ def repace_episode(
 
     before_sec, after_sec, total_words, done = 0.0, 0.0, 0, 0
     missing: list[str] = []
+    processed_beats: list[Any] = []
 
     for b in beats:
         raw = raw_dir / f"{b.key}.wav"
@@ -115,7 +118,23 @@ def repace_episode(
         total_words += count_words(b.text)
         if not sample_beat:
             log[b.key] = {"tempo": tempo, "max_gap": max_gap, "source": src.name}
+        processed_beats.append(b)
         done += 1
+
+    integrity_rep: dict[str, Any] | None = None
+    if not sample_beat and done > 0 and (verify_integrity or transcriber is not None):
+        from .whisper_sync import validate_episode_tts_integrity
+
+        integrity_rep = validate_episode_tts_integrity(ep, beats=processed_beats, transcriber=transcriber)
+        if not integrity_rep["pass"]:
+            bad_msgs = [
+                "; ".join(r["reasons"])
+                for r in integrity_rep["results"]
+                if not r["pass"]
+            ]
+            raise PipelineError(
+                "A07 TTS integrity gate gagal; tts.locked tidak ditulis:\n- " + "\n- ".join(bad_msgs)
+            )
 
     new_wpm = round(total_words / (after_sec / 60.0), 1) if after_sec > 0 else 0.0
     if not sample_beat and done > 0:
@@ -130,4 +149,5 @@ def repace_episode(
         "after_sec": round(after_sec, 2),
         "wpm_after": new_wpm,
         "locked": not bool(sample_beat) and done > 0,
+        "tts_integrity": integrity_rep,
     }
