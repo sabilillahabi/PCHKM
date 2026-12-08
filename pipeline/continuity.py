@@ -480,7 +480,15 @@ def validate_action_events_sync(
                         })
                         break
 
+    if errors:
+        status = "NEEDS_FIX"
+    elif events_checked == 0:
+        status = "NOT_APPLICABLE"
+    else:
+        status = "PASS"
+
     return {
+        "status": status,
         "pass": len(errors) == 0,
         "errors": errors,
         "warnings": warnings,
@@ -980,17 +988,47 @@ def validate_continuity_manifest(
     prop_check = (
         validate_prop_scales_and_sockets(blocking, rig_anim=rig_anim)
         if blocking is not None
-        else {"pass": False, "errors": ["blocking.yaml tidak tersedia untuk cek prop."], "warnings": [], "violations": []}
+        else {"status": "NOT_CHECKED", "pass": False, "errors": ["blocking.yaml tidak tersedia untuk cek prop."], "warnings": [], "violations": []}
     )
+    if "status" not in prop_check:
+        prop_check["status"] = "NEEDS_FIX" if prop_check["errors"] else "PASS"
     for perr in prop_check["errors"]:
         add_issue(perr, severity="critical")
+
+    # 3b. Stage schema check: reject obsolete `stage_layers` or accidental empty `layers`
+    if blocking is not None and isinstance(blocking.get("scenes"), dict):
+        for sc_id, sc_cfg in blocking["scenes"].items():
+            if not isinstance(sc_cfg, dict):
+                continue
+            if "stage_layers" in sc_cfg:
+                add_issue(
+                    f"Scene '{sc_id}' memakai key usang 'stage_layers' (wajib 'layers' + 'ground').",
+                    severity="critical",
+                )
+            elif not (sc_cfg.get("layers") or []) and not bool(sc_cfg.get("intentional_empty_stage")):
+                add_issue(
+                    f"Scene '{sc_id}' memiliki 0 layer aktif tanpa 'intentional_empty_stage: true'.",
+                    severity="critical",
+                )
 
     # 4. Semantic action_events / burst SFX sync (B03)
     action_sync_check = (
         validate_action_events_sync(blocking, rig_anim=rig_anim, sound=ep.sound)
         if blocking is not None
-        else {"pass": False, "errors": [], "warnings": [], "events_checked": 0, "drifts": []}
+        else {"status": "NOT_CHECKED", "pass": False, "errors": [], "warnings": [], "events_checked": 0, "drifts": []}
     )
+    req_action_beats = [
+        b.id for b in ep.beats
+        if bool((b.raw or {}).get("requires_action_event"))
+    ]
+    if req_action_beats and action_sync_check.get("events_checked", 0) == 0:
+        msg = (
+            f"Narasi membutuhkan interaksi properti pada beat {req_action_beats}, "
+            "tetapi action_events kosong (status NEEDS_FIX, bukan NOT_APPLICABLE)."
+        )
+        action_sync_check["status"] = "NEEDS_FIX"
+        action_sync_check["pass"] = False
+        action_sync_check["errors"].append(msg)
     for aerr in action_sync_check["errors"]:
         add_issue(aerr, severity="critical")
 

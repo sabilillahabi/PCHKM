@@ -535,3 +535,40 @@ def test_b04_attached_props_sockets_prop_prompts_and_z0_z1_sky_blend(tmp_path: p
     assert z0_prof["emission_strength"] <= 0.92 and z0_prof["cardstock_mm"] == 0.0
     assert z1_prof["atmospheric_edge_blend"] is True and z1_prof["cardstock_mm"] == 0.0
     assert z3_prof["atmospheric_edge_blend"] is False and z3_prof["preserve_crisp_edge"] is True and z3_prof["cardstock_mm"] == 4.0
+
+
+def test_qc_status_semantics_not_applicable_vs_needs_fix_and_empty_stage(tmp_path: pathlib.Path) -> None:
+    """P0 QC semantics: distinguish PASS, NOT_APPLICABLE, NOT_CHECKED, and NEEDS_FIX; reject obsolete/empty stages."""
+    from pipeline.continuity import validate_action_events_sync, validate_continuity_manifest
+    from tests.test_phase2 import _make_sample_episode
+
+    # 1. Zero action events -> NOT_APPLICABLE (never false PASS).
+    res_na = validate_action_events_sync({"shots": [{"id": "s01", "duration_sec": 3.0}]}, rig_anim={"shots": {}}, sound={})
+    assert res_na["status"] == "NOT_APPLICABLE"
+    assert res_na["events_checked"] == 0
+
+    # 2. When narrative marks requires_action_event: true with 0 action_events -> NEEDS_FIX.
+    ep = _make_sample_episode(tmp_path / "qc_sem")
+    ep.beats[0].raw["requires_action_event"] = True
+    blk_bad = {
+        "episode": 1,
+        "scenes": {"kamar": {"layers": [{"id": "z0", "asset": "x.png"}]}},
+        "shots": [{"id": "s01", "scene": "kamar", "beats": [ep.beats[0].id], "duration_sec": 3.0, "shot_type": "wide", "eyeline": "camera", "intent": "establish", "reveal": {"type": "none", "timing": None}}],
+    }
+    (ep.dir / "blocking.yaml").write_text(yaml.safe_dump(blk_bad, sort_keys=False), encoding="utf-8")
+    (ep.dir / "rig_anim.yaml").write_text("episode: 1\nrig_fps: 12\nshots:\n  s01:\n    characters: []\n", encoding="utf-8")
+    rep = validate_continuity_manifest(ep)
+    assert rep["action_sync_check"]["status"] == "NEEDS_FIX"
+    assert rep["status"] == "NEEDS_FIX"
+
+    # 3. Obsolete `stage_layers` in blocking -> NEEDS_FIX.
+    ep.beats[0].raw.pop("requires_action_event", None)
+    blk_obs = {
+        "episode": 1,
+        "scenes": {"kamar": {"stage_layers": [{"id": "z0", "asset": "x.png"}]}},
+        "shots": [{"id": "s01", "scene": "kamar", "beats": [ep.beats[0].id], "duration_sec": 3.0, "shot_type": "wide", "eyeline": "camera", "intent": "establish", "reveal": {"type": "none", "timing": None}}],
+    }
+    (ep.dir / "blocking.yaml").write_text(yaml.safe_dump(blk_obs, sort_keys=False), encoding="utf-8")
+    rep_obs = validate_continuity_manifest(ep)
+    assert rep_obs["status"] == "NEEDS_FIX"
+    assert any("stage_layers" in e for e in rep_obs["errors"])
