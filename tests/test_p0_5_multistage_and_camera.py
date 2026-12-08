@@ -237,3 +237,79 @@ def test_cfr_24_fps_yuv420p_encode_and_ffprobe_verification(tmp_path: pathlib.Pa
     assert info["avg_frame_rate"] == "24/1"
     assert info["pix_fmt"] == "yuv420p"
     assert str(info["nb_frames"]) == "24"
+
+
+def test_stage_schema_fail_closed_story_dir_resolution_and_template_sync(tmp_path: pathlib.Path) -> None:
+    """P0 corrective regression: reject obsolete stage_layers, accidental empty stages, missing PNGs; resolve story_dir; keep template in sync."""
+    import pytest
+    from engine.render_shot import build_job_payload
+
+    # 1. Template blocking.yaml must use active `ground` + `layers` (never obsolete `stage_layers`).
+    tmpl_blk = yaml.safe_load(
+        (pathlib.Path(__file__).resolve().parent.parent / "stories/_template/episodes/ep01/blocking.yaml").read_text(encoding="utf-8")
+    )
+    for sc_id, sc_cfg in (tmpl_blk.get("scenes") or {}).items():
+        assert "stage_layers" not in sc_cfg, f"Template scene {sc_id} still has obsolete stage_layers"
+        assert sc_cfg.get("layers"), f"Template scene {sc_id} missing active layers"
+        assert sc_cfg.get("ground"), f"Template scene {sc_id} missing ground"
+
+    # 2. Setup minimal episode with PNG inside story_dir/assets/diorama/
+    story_dir = tmp_path / "stories" / "uji-stage"
+    ep_dir = story_dir / "episodes" / "ep01"
+    ep_dir.mkdir(parents=True, exist_ok=True)
+    diorama = story_dir / "assets" / "diorama"
+    diorama.mkdir(parents=True, exist_ok=True)
+    (diorama / "sky.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (diorama / "ground.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (ep_dir / "rig_anim.yaml").write_text("episode: 1\nrig_fps: 12\nshots:\n  s01:\n    characters: []\n", encoding="utf-8")
+
+    def _write_blk(scene_cfg: dict) -> None:
+        blk = {
+            "episode": 1,
+            "scenes": {"kamar": scene_cfg},
+            "shots": [
+                {
+                    "id": "s01",
+                    "scene": "kamar",
+                    "duration_sec": 2.0,
+                    "cameras": {
+                        "portrait_9x16": {
+                            "lens_mm": 42,
+                            "start_pos": [0.0, -3.5, 1.3],
+                            "end_pos": [0.0, -3.2, 1.3],
+                            "look_at": [0.0, 1.8, 1.2],
+                        }
+                    },
+                }
+            ],
+        }
+        (ep_dir / "blocking.yaml").write_text(yaml.safe_dump(blk, sort_keys=False), encoding="utf-8")
+
+    # (a) Obsolete `stage_layers` MUST fail closed.
+    _write_blk({"stage_layers": [{"id": "z0", "asset": "assets/diorama/sky.png"}]})
+    with pytest.raises(ValueError, match="stage_layers"):
+        build_job_payload(ep_dir, "s01", aspect="9x16")
+
+    # (b) Accidental empty `layers: []` without `intentional_empty_stage: true` MUST fail closed.
+    _write_blk({"layers": []})
+    with pytest.raises(ValueError, match="intentional_empty_stage"):
+        build_job_payload(ep_dir, "s01", aspect="9x16")
+
+    # (c) Intentional empty stage with creative justification IS allowed.
+    _write_blk({"layers": [], "intentional_empty_stage": True, "empty_stage_reason": "Black void nightmare beat"})
+    payload_void, _ = build_job_payload(ep_dir, "s01", aspect="9x16")
+    assert payload_void["stage"]["layers"] == []
+
+    # (d) Missing PNG file MUST fail closed.
+    _write_blk({"layers": [{"id": "z0", "asset": "assets/diorama/missing.png", "pos": [0, 10, 0], "width_m": 10, "height_m": 6}]})
+    with pytest.raises(ValueError, match="tidak ditemukan"):
+        build_job_payload(ep_dir, "s01", aspect="9x16")
+
+    # (e) Deterministic story_dir resolution loads existing story_dir/assets/diorama/*.png cleanly.
+    _write_blk({
+        "ground": {"asset": "assets/diorama/ground.png", "width_m": 10.0, "depth_m": 10.0, "center_y": 4.0},
+        "layers": [{"id": "z0", "asset": "assets/diorama/sky.png", "pos": [0, 10, 0], "width_m": 12.0, "height_m": 8.0}],
+    })
+    payload_ok, _ = build_job_payload(ep_dir, "s01", aspect="9x16")
+    assert pathlib.Path(payload_ok["stage"]["ground"]["asset"]) == (diorama / "ground.png").resolve()
+    assert pathlib.Path(payload_ok["stage"]["layers"][0]["asset"]) == (diorama / "sky.png").resolve()

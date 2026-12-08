@@ -39,13 +39,22 @@ def _file_sha256(path: pathlib.Path) -> str:
     return h.hexdigest()
 
 
-def _resolve_asset(base_dir: pathlib.Path, rel_or_abs: str) -> str:
+def _resolve_asset(
+    base_dir: pathlib.Path,
+    rel_or_abs: str,
+    *,
+    story_dir: pathlib.Path | None = None,
+) -> str:
     p = pathlib.Path(rel_or_abs)
     if p.is_absolute():
         return str(p)
     cand = (base_dir / p).resolve()
     if cand.exists():
         return str(cand)
+    if story_dir is not None:
+        scand = (story_dir / p).resolve()
+        if scand.exists():
+            return str(scand)
     return str((REPO_ROOT / p).resolve())
 
 
@@ -210,6 +219,14 @@ def build_job_payload(
         if isinstance(tev, dict) and str(tev.get("shot", "")) == shot_id:
             shot_action_events.append(tev)
 
+    story_dir = episode_dir.parent.parent
+    scene_id = shot["scene"]
+    if "stage_layers" in scene_cfg:
+        raise ValueError(
+            f"Scene '{scene_id}' di {episode_dir / 'blocking.yaml'} memakai key usang 'stage_layers'. "
+            "Gunakan schema aktif 'ground' dan 'layers' agar environment termuat ke Blender."
+        )
+
     layer_overrides = shot.get("layer_overrides") or {}
     stage_payload: dict[str, Any] = {
         "lights": lights_merged,
@@ -219,7 +236,11 @@ def build_job_payload(
     }
     if "ground" in scene_cfg:
         g = dict(scene_cfg["ground"])
-        g["asset"] = _resolve_asset(episode_dir, g["asset"])
+        g["asset"] = _resolve_asset(episode_dir, g["asset"], story_dir=story_dir)
+        if not pathlib.Path(g["asset"]).is_file():
+            raise ValueError(
+                f"Scene '{scene_id}' ground asset tidak ditemukan: {g['asset']}"
+            )
         stage_payload["ground"] = g
     hidden_layers: list[str] = []
     for lyr in scene_cfg.get("layers", []):
@@ -236,14 +257,23 @@ def build_job_payload(
         if lc.get("visible", True) is False:
             hidden_layers.append(str(lc["id"]))
             continue
-        lc["asset"] = _resolve_asset(episode_dir, lc["asset"])
+        lc["asset"] = _resolve_asset(episode_dir, lc["asset"], story_dir=story_dir)
+        if not pathlib.Path(lc["asset"]).is_file():
+            raise ValueError(
+                f"Scene '{scene_id}' layer '{lc.get('id', '?')}' asset tidak ditemukan: {lc['asset']}"
+            )
         stage_payload["layers"].append(lc)
+
+    if not stage_payload["layers"] and not bool(scene_cfg.get("intentional_empty_stage")):
+        raise ValueError(
+            f"Scene '{scene_id}' memiliki 0 layer aktif (stage kosong tanpa 'intentional_empty_stage: true'). "
+            "Tambahkan 'layers' atau tandai 'intentional_empty_stage: true' dengan alasan kreatif."
+        )
 
     from engine.puppet_rig import normalize_attached_props, resolve_character_variants
 
     shot_anim = rig_anim.get("shots", {}).get(shot_id, {})
     chars_payload = []
-    story_dir = episode_dir.parent.parent
     story_yaml_p = story_dir / "story.yaml"
     story_data = yaml.safe_load(story_yaml_p.read_text(encoding="utf-8")) if story_yaml_p.exists() else {}
     story_chars_map = {
@@ -608,14 +638,15 @@ def render_episode_batched(
             "action_events": scene_events,
             "layers": [],
         }
+        story_dir = episode_dir.parent.parent
         if "ground" in scene_raw:
             g = dict(scene_raw["ground"])
-            g["asset"] = _resolve_asset(episode_dir, g["asset"])
+            g["asset"] = _resolve_asset(episode_dir, g["asset"], story_dir=story_dir)
             batch_stage["ground"] = g
         for lyr in scene_raw.get("layers") or []:
             lc = dict(lyr)
             lc["visible"] = True
-            lc["asset"] = _resolve_asset(episode_dir, lc["asset"])
+            lc["asset"] = _resolve_asset(episode_dir, lc["asset"], story_dir=story_dir)
             batch_stage["layers"].append(lc)
 
         with tempfile.TemporaryDirectory(prefix=f"pchkm_batch_{sc_id}_") as tmp:
