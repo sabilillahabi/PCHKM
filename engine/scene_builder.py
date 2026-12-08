@@ -52,6 +52,72 @@ def compute_layer_blend_profile(layer_cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+VALID_POS_TRACK_EASINGS = {"linear", "ease_in_out", "hold"}
+
+
+def validate_pos_track(pos_track: Any, layer_id: str = "layer") -> list[dict[str, Any]]:
+    """Validate optional layer `pos_track` keyframes: [{time_sec, pos: [x,y,z], easing?}]."""
+    if not isinstance(pos_track, list) or len(pos_track) == 0:
+        raise ValueError(f"Layer '{layer_id}' pos_track harus berupa list keyframe non-kosong.")
+    out: list[dict[str, Any]] = []
+    prev_t = -1.0
+    for idx, kf in enumerate(pos_track):
+        if not isinstance(kf, dict):
+            raise ValueError(f"Layer '{layer_id}' pos_track[{idx}] harus berupa object dict.")
+        if "time_sec" not in kf or "pos" not in kf:
+            raise ValueError(f"Layer '{layer_id}' pos_track[{idx}] wajib memiliki 'time_sec' dan 'pos'.")
+        t = float(kf["time_sec"])
+        if t < 0.0 or t < prev_t:
+            raise ValueError(f"Layer '{layer_id}' pos_track[{idx}].time_sec={t} harus >= 0 dan terurut naik.")
+        pos = kf["pos"]
+        if not isinstance(pos, (list, tuple)) or len(pos) != 3:
+            raise ValueError(f"Layer '{layer_id}' pos_track[{idx}].pos harus berupa 3 angka [x, y, z].")
+        easing = str(kf.get("easing", "linear")).strip().lower()
+        if easing not in VALID_POS_TRACK_EASINGS:
+            raise ValueError(
+                f"Layer '{layer_id}' pos_track[{idx}].easing '{easing}' tidak valid "
+                f"(pilih: {sorted(VALID_POS_TRACK_EASINGS)})."
+            )
+        out.append({"time_sec": t, "pos": [float(pos[0]), float(pos[1]), float(pos[2])], "easing": easing})
+        prev_t = t
+    return out
+
+
+def eval_pos_track(
+    pos_track: list[dict[str, Any]],
+    t_sec: float,
+    base_pos: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> tuple[float, float, float]:
+    """Evaluate validated `pos_track` at time `t_sec` with linear, ease_in_out, or hold interpolation."""
+    if not pos_track:
+        return base_pos
+    kfs = validate_pos_track(pos_track)
+    if t_sec <= kfs[0]["time_sec"]:
+        p = kfs[0]["pos"]
+        return (p[0], p[1], p[2])
+    if t_sec >= kfs[-1]["time_sec"]:
+        p = kfs[-1]["pos"]
+        return (p[0], p[1], p[2])
+    for i in range(len(kfs) - 1):
+        a, b = kfs[i], kfs[i + 1]
+        if a["time_sec"] <= t_sec <= b["time_sec"]:
+            span = b["time_sec"] - a["time_sec"]
+            if span <= 1e-9 or a["easing"] == "hold":
+                p = a["pos"]
+                return (p[0], p[1], p[2])
+            u = (t_sec - a["time_sec"]) / span
+            if a["easing"] == "ease_in_out":
+                u = u * u * (3.0 - 2.0 * u)
+            pa, pb = a["pos"], b["pos"]
+            return (
+                pa[0] + (pb[0] - pa[0]) * u,
+                pa[1] + (pb[1] - pa[1]) * u,
+                pa[2] + (pb[2] - pa[2]) * u,
+            )
+    p = kfs[-1]["pos"]
+    return (p[0], p[1], p[2])
+
+
 def compile_prop_impulse_bursts(
     layer_id: str,
     sway_cfg: dict[str, Any] | None,
@@ -850,6 +916,24 @@ def build_stage_from_config(
                     obj.keyframe_insert(data_path="rotation_euler", index=1, frame=f)
                 if obj.animation_data and obj.animation_data.action:
                     for fc in obj.animation_data.action.fcurves:
+                        for kp in fc.keyframe_points:
+                            kp.interpolation = "CONSTANT"
+
+        # Optional time-based X/Y/Z layer translation (`pos_track`), backward-compatible with `wind_sway`.
+        pos_track = lcfg.get("pos_track")
+        if pos_track:
+            fps = float(scene.render.fps)
+            base_pos = (float(pos[0]), float(pos[1]), float(pos[2]))
+            for f in range(0, total_frames, rig_step):
+                t = f / fps
+                px, py, pz = eval_pos_track(pos_track, t, base_pos)
+                obj.location = (px, py, pz)
+                obj.keyframe_insert(data_path="location", index=0, frame=f)
+                obj.keyframe_insert(data_path="location", index=1, frame=f)
+                obj.keyframe_insert(data_path="location", index=2, frame=f)
+            if obj.animation_data and obj.animation_data.action:
+                for fc in obj.animation_data.action.fcurves:
+                    if fc.data_path == "location":
                         for kp in fc.keyframe_points:
                             kp.interpolation = "CONSTANT"
 

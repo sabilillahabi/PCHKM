@@ -262,6 +262,9 @@ def build_job_payload(
             raise ValueError(
                 f"Scene '{scene_id}' layer '{lc.get('id', '?')}' asset tidak ditemukan: {lc['asset']}"
             )
+        if "pos_track" in lc and lc["pos_track"] is not None:
+            from engine.scene_builder import validate_pos_track
+            lc["pos_track"] = validate_pos_track(lc["pos_track"], layer_id=str(lc.get("id", "?")))
         stage_payload["layers"].append(lc)
 
     if not stage_payload["layers"] and not bool(scene_cfg.get("intentional_empty_stage")):

@@ -313,3 +313,51 @@ def test_stage_schema_fail_closed_story_dir_resolution_and_template_sync(tmp_pat
     payload_ok, _ = build_job_payload(ep_dir, "s01", aspect="9x16")
     assert pathlib.Path(payload_ok["stage"]["ground"]["asset"]) == (diorama / "ground.png").resolve()
     assert pathlib.Path(payload_ok["stage"]["layers"][0]["asset"]) == (diorama / "sky.png").resolve()
+
+
+def test_layer_pos_track_validation_interpolation_and_cache_invalidation(tmp_path: pathlib.Path) -> None:
+    """Native Blender motion: validate pos_track schema, linear/ease_in_out/hold interpolation, and shot cache invalidation."""
+    import pytest
+    from engine.render_shot import build_job_payload, compute_shot_hash
+    from engine.scene_builder import eval_pos_track, validate_pos_track
+
+    # 1. Interpolation & easing checks
+    track = [
+        {"time_sec": 0.0, "pos": [0.0, 2.0, 1.8], "easing": "hold"},
+        {"time_sec": 1.0, "pos": [0.0, 2.0, 1.8], "easing": "linear"},
+        {"time_sec": 3.0, "pos": [0.0, 2.0, 1.0], "easing": "ease_in_out"},
+    ]
+    assert eval_pos_track(track, 0.5) == (0.0, 2.0, 1.8)
+    assert eval_pos_track(track, 2.0) == pytest.approx((0.0, 2.0, 1.4))
+    assert eval_pos_track(track, 4.0) == (0.0, 2.0, 1.0)
+
+    # 2. Schema validation rejects non-monotonic time_sec, bad pos length, bad easing
+    with pytest.raises(ValueError, match="terurut naik"):
+        validate_pos_track([{"time_sec": 2.0, "pos": [0, 0, 0]}, {"time_sec": 1.0, "pos": [0, 0, 0]}])
+    with pytest.raises(ValueError, match="3 angka"):
+        validate_pos_track([{"time_sec": 0.0, "pos": [0, 0]}])
+    with pytest.raises(ValueError, match="easing"):
+        validate_pos_track([{"time_sec": 0.0, "pos": [0, 0, 0], "easing": "bounce"}])
+
+    # 3. Changing pos_track MUST invalidate compute_shot_hash (never reuse stale cache)
+    story_dir = tmp_path / "stories" / "uji-postrack"
+    ep_dir = story_dir / "episodes" / "ep01"
+    diorama = story_dir / "assets" / "diorama"
+    ep_dir.mkdir(parents=True, exist_ok=True)
+    diorama.mkdir(parents=True, exist_ok=True)
+    (diorama / "sky.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (ep_dir / "rig_anim.yaml").write_text("episode: 1\nrig_fps: 12\nshots:\n  s01:\n    characters: []\n", encoding="utf-8")
+
+    def _build_hash(pt):
+        blk = {
+            "episode": 1,
+            "scenes": {"kamar": {"layers": [{"id": "z2_hand", "asset": "assets/diorama/sky.png", "pos": [0, 2, 1], "width_m": 2, "height_m": 2, "pos_track": pt}]}},
+            "shots": [{"id": "s01", "scene": "kamar", "duration_sec": 3.0, "cameras": {"portrait_9x16": {"lens_mm": 42, "start_pos": [0, -3, 1.5], "end_pos": [0, -3, 1.5], "look_at": [0, 2, 1.5]}}}],
+        }
+        (ep_dir / "blocking.yaml").write_text(yaml.safe_dump(blk, sort_keys=False), encoding="utf-8")
+        payload, _ = build_job_payload(ep_dir, "s01", aspect="9x16")
+        return compute_shot_hash(payload)
+
+    h1 = _build_hash([{"time_sec": 0.0, "pos": [0, 2, 1.8]}, {"time_sec": 2.0, "pos": [0, 2, 1.2]}])
+    h2 = _build_hash([{"time_sec": 0.0, "pos": [0, 2, 1.8]}, {"time_sec": 2.0, "pos": [0, 2, 0.9]}])
+    assert h1 != h2
