@@ -82,14 +82,19 @@ def repace_episode(
     log_path = ep.audio_dir / "repace.json"
     log = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
 
-    beats = [b for b in ep.beats if b.text.strip()]
+    all_spoken_beats = [b for b in ep.beats if b.text.strip()]
+    all_spoken_ids = {b.id for b in all_spoken_beats}
+    beats = list(all_spoken_beats)
     if sample_beat:
         beats = [b for b in beats if b.id == sample_beat]
-    elif beat_filter:
+    elif beat_filter is not None:
         beats = [b for b in beats if b.id in beat_filter]
 
     if not beats:
         raise PipelineError("Tidak ada beat yang cocok untuk di-repace.")
+
+    target_ids = {b.id for b in beats}
+    is_partial_filter = (not sample_beat) and (beat_filter is not None) and (target_ids != all_spoken_ids)
 
     before_sec, after_sec, total_words, done = 0.0, 0.0, 0, 0
     missing: list[str] = []
@@ -141,10 +146,32 @@ def repace_episode(
             )
 
     new_wpm = round(total_words / (after_sec / 60.0), 1) if after_sec > 0 else 0.0
+    locked = False
+    lock_blocked_reason: str | None = None
     if not sample_beat and done > 0:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_path.write_text(json.dumps(log, indent=2), encoding="utf-8")
-        lock_script_tts(ep.dir / "script.yaml")
+        if is_partial_filter:
+            lock_blocked_reason = (
+                f"partial_beat_filter ({len(processed_beats)}/{len(all_spoken_beats)} beats); "
+                f"full episode tts.locked membutuhkan verifikasi A07 seluruh beat."
+            )
+        else:
+            verified_ids = {
+                r["beat_id"]
+                for r in (integrity_rep or {}).get("results", [])
+                if r.get("pass")
+            }
+            unverified_ids = sorted(all_spoken_ids - verified_ids)
+            if missing or unverified_ids:
+                raise PipelineError(
+                    "A07 full-episode lock ditolak; WAV hilang atau beat belum terverifikasi: "
+                    f"missing={missing}, unverified={unverified_ids}"
+                )
+            lock_script_tts(ep.dir / "script.yaml")
+            locked = True
+    elif not sample_beat and done == 0 and missing:
+        raise PipelineError(f"A07 full-episode lock ditolak; semua WAV hilang: {missing}")
 
     return {
         "done": done,
@@ -152,6 +179,7 @@ def repace_episode(
         "before_sec": round(before_sec, 2),
         "after_sec": round(after_sec, 2),
         "wpm_after": new_wpm,
-        "locked": not bool(sample_beat) and done > 0,
+        "locked": locked,
+        "lock_blocked_reason": lock_blocked_reason,
         "tts_integrity": integrity_rep,
     }

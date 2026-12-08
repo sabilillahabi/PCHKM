@@ -656,10 +656,16 @@ def test_real_blender_b01_b04_smoke_mux_and_release_check(tmp_path: pathlib.Path
         yaml.safe_dump(
             {
                 "status": "PASS",
-                "reviewer": "aboy",
+                "reviewer": "simulated-gate-fixture",
                 "bound_bundle_sha256": pre_rep["bundle_sha256"],
                 "findings": [
-                    {"timestamp": "00:01", "severity": "minor", "evidence": "B01-B04 Blender smoke OK", "decision": "OK", "reviewer": "aboy"}
+                    {
+                        "timestamp": "00:01",
+                        "severity": "minor",
+                        "evidence": "Simulated creative QC fixture for release-check gate mechanics only (NOT actual independent review)",
+                        "decision": "OK",
+                        "reviewer": "simulated-gate-fixture",
+                    }
                 ],
             },
             sort_keys=False,
@@ -696,6 +702,9 @@ def test_real_blender_b01_b04_smoke_mux_and_release_check(tmp_path: pathlib.Path
             "final_mp4_true_peak_dbtp": loud["true_peak_dbtp"],
             "release_check_ready_to_publish": rel_rep["ready_to_publish"],
             "section_statuses": rel_rep["release_gate"]["section_statuses"],
+            "qc_mode": "simulated_gate_validation_fixture",
+            "actual_independent_qc_performed": False,
+            "qc_note": "Creative PASS validates release-check gate mechanics using a synthetic fixture; NOT actual independent review by Aboy or Jepeng.",
         },
     )
 

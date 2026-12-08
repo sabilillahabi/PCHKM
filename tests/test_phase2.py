@@ -288,8 +288,12 @@ def test_audio_repace_sound_mix_opening_gate_mux_covers_and_review_e2e(tmp_path:
         ]
         return {"available": True, "text": clean, "words": words}
 
-    rep_res = repace_episode(ep, tempo=1.2, max_gap=0.8, beat_filter={"b001", "b002"}, transcriber=_match_transcriber)
-    assert rep_res["done"] == 2 and rep_res["locked"] is True
+    rep_partial = repace_episode(ep, tempo=1.2, max_gap=0.8, beat_filter={"b001", "b002"}, transcriber=_match_transcriber)
+    assert rep_partial["done"] == 2 and rep_partial["locked"] is False and rep_partial["lock_blocked_reason"]
+    assert load_episode("uji-horor", 1, stories_root=tmp_path / "stories").tts_locked is False
+
+    rep_res = repace_episode(ep, tempo=1.2, max_gap=0.8, transcriber=_match_transcriber)
+    assert rep_res["done"] == len(ep.beats) and rep_res["locked"] is True
 
     # 2. Test -14 LUFS stem mix with silent cuts
     segs = build_timeline(ep, mode="shorts")

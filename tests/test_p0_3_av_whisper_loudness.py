@@ -140,6 +140,73 @@ def test_a07_tts_integrity_false_start_wrong_content_ambiguous_cache_and_repace_
     assert json.loads(p_cli.stdout)["status"] in {"PENDING_REVIEW", "NEEDS_FIX"}
 
 
+def test_a07_repace_blocks_full_lock_on_partial_filter_missing_wav_and_unverified_beat(tmp_path: pathlib.Path) -> None:
+    """Closure regression: partial beat_filter, unverified beats, or missing WAVs MUST NOT set full tts.locked."""
+    from pipeline.common import strip_inline_tags
+
+    ep = _make_sample_episode(tmp_path / "a07_partial_missing")
+    for idx, b in enumerate(ep.beats):
+        freq = 220.0 + idx * 14.0
+        _write_tone_wav(ep.audio_dir / "raw" / f"{b.key}.wav", duration_sec=1.2, freq_hz=freq, amp=0.32)
+        _write_tone_wav(ep.audio_path(b.key), duration_sec=1.2, freq_hz=freq, amp=0.32)
+
+    def _clean_match(p: pathlib.Path) -> dict:
+        tb = next(x for x in ep.beats if x.key == p.stem)
+        clean = strip_inline_tags(tb.text)
+        return {"available": True, "text": clean, "words": _words_from_text(clean, step=0.04)}
+
+    # (a) Partial beat_filter succeeds cleanly on processed beats WITHOUT writing full tts.locked: true.
+    res_part = repace_episode(ep, tempo=1.05, max_gap=0.8, beat_filter={"b001"}, transcriber=_clean_match)
+    assert res_part["done"] == 1
+    assert res_part["locked"] is False
+    assert "partial_beat_filter" in (res_part["lock_blocked_reason"] or "")
+    assert load_episode(ep.slug, ep.ep_name, stories_root=ep.story_dir.parent).tts_locked is False
+
+    # (b) Corrupted/wrong second beat (b002): partial b001 still leaves locked=False, full repace fails closed on b002.
+    def _corrupt_b002(p: pathlib.Path) -> dict:
+        if p.stem == "b002":
+            bad = "Kucing hitam melompat tinggi melewati pagar rumah tua."
+            return {"available": True, "text": bad, "words": _words_from_text(bad, step=0.04)}
+        return _clean_match(p)
+
+    with pytest.raises(PipelineError, match="TTS integrity"):
+        repace_episode(ep, tempo=1.05, max_gap=0.8, transcriber=_corrupt_b002)
+    assert load_episode(ep.slug, ep.ep_name, stories_root=ep.story_dir.parent).tts_locked is False
+
+    # Simulate a real fixed TTS retake for b002 with a distinct WAV (new SHA-256 misses ep.cache_dir/whisper).
+    b2 = ep.beats[1]
+    _write_tone_wav(ep.audio_dir / "raw" / f"{b2.key}.wav", duration_sec=1.2, freq_hz=510.0, amp=0.32)
+
+    # (c) Missing WAV on b003 during full-episode repace MUST raise PipelineError at the lock guard and refuse tts.locked: true.
+    b3 = ep.beats[2]
+    for p in (ep.audio_dir / "raw" / f"{b3.key}.wav", ep.audio_path(b3.key), ep.audio_dir / "_orig" / f"{b3.key}.wav"):
+        if p.exists():
+            p.unlink()
+    with pytest.raises(PipelineError, match="A07 full-episode lock ditolak") as exc_missing:
+        repace_episode(ep, tempo=1.05, max_gap=0.8, transcriber=_clean_match)
+    assert b3.key in str(exc_missing.value)
+    assert load_episode(ep.slug, ep.ep_name, stories_root=ep.story_dir.parent).tts_locked is False
+
+    # Explicit empty beat_filter=set() must reject instead of silently running full-episode repace.
+    with pytest.raises(PipelineError, match="Tidak ada beat"):
+        repace_episode(ep, tempo=1.05, max_gap=0.8, beat_filter=set(), transcriber=_clean_match)
+    assert load_episode(ep.slug, ep.ep_name, stories_root=ep.story_dir.parent).tts_locked is False
+
+    # Partial beat_filter={"b001"} while b003 is missing succeeds cleanly on b001 WITHOUT locking the episode.
+    res_still_partial = repace_episode(ep, tempo=1.05, max_gap=0.8, beat_filter={"b001"}, transcriber=_clean_match)
+    assert res_still_partial["done"] == 1
+    assert res_still_partial["locked"] is False
+    assert load_episode(ep.slug, ep.ep_name, stories_root=ep.story_dir.parent).tts_locked is False
+
+    # Restore b003 then verify clean full-episode run verifies all beats and locks properly.
+    _write_tone_wav(ep.audio_dir / "raw" / f"{b3.key}.wav", duration_sec=1.2, freq_hz=220.0 + 2 * 14.0, amp=0.32)
+    res_full = repace_episode(ep, tempo=1.05, max_gap=0.8, transcriber=_clean_match)
+    assert res_full["done"] == len(ep.beats)
+    assert res_full["locked"] is True
+    assert res_full["lock_blocked_reason"] is None
+    assert load_episode(ep.slug, ep.ep_name, stories_root=ep.story_dir.parent).tts_locked is True
+
+
 def test_a06_whisper_word_timing_rms_onset_multi_output_and_fallback_gate(tmp_path: pathlib.Path) -> None:
     ep = _make_sample_episode(tmp_path / "a06")
     # Add shorts_only and long_only variants to verify distinct vertical vs long-form output timing!
